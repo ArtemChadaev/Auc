@@ -228,9 +228,16 @@ func (r *Repo) setStatusCancelled(ctx context.Context, id int64) error {
 func (r *Repo) getByIdForUpdate(ctx context.Context, id int64) (Lot, error) {
 	var lot Lot
 	row, err := r.db.Query(ctx, `
-		SELECT id, seller_id, item_id, status, winner_id, start_amount, min_step, finish_amount, title, description, created_at, started_at, ends_at, finished_at 
-		FROM lots 
-		WHERE id = $1 AND status = 'active' AND ends_at IS NOT NULL AND ends_at > now() AND started_at IS NOT NULL AND started_at <= now()
+		SELECT l.id, l.seller_id, l.item_id, l.status, l.winner_id, l.start_amount, l.min_step, l.finish_amount, l.title, l.description, l.created_at, l.started_at, l.ends_at, l.finished_at 
+		FROM lots l 
+		WHERE l.id = $1 AND l.status = 'active' AND l.started_at IS NOT NULL AND l.started_at <= now()
+		  AND (
+		      (l.ends_at IS NOT NULL AND l.ends_at > now())
+		      OR EXISTS (
+		          SELECT 1 FROM bids b 
+		          WHERE b.lot_id = l.id AND b.created_at > now() - INTERVAL '30 seconds'
+		      )
+		  )
 		FOR UPDATE`, id)
 	if err != nil {
 		return lot, fmt.Errorf("lotRepo.getByIdForUpdate: %w", storage.ErrRepo(err))

@@ -488,9 +488,12 @@ func TestFinishLot_ExpiredWithBids(t *testing.T) {
 		t.Fatalf("winner bid failed: %v", err)
 	}
 
-	// Expire the lot
+	// Expire the lot and age previous bids past anti-sniping window (30s)
 	if _, err := pool.Exec(ctx, "UPDATE lots SET ends_at = now() - interval '15 seconds' WHERE id = $1", lotID); err != nil {
 		t.Fatalf("failed to expire lot: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE bids SET created_at = now() - interval '35 seconds' WHERE lot_id = $1", lotID); err != nil {
+		t.Fatalf("failed to age bids: %v", err)
 	}
 
 	// Finish the lot
@@ -957,6 +960,9 @@ func TestFinishLot_WinnerExactBalance(t *testing.T) {
 	if _, err := pool.Exec(ctx, "UPDATE lots SET ends_at = now() - interval '15 seconds' WHERE id = $1", lotID); err != nil {
 		t.Fatalf("failed to expire lot: %v", err)
 	}
+	if _, err := pool.Exec(ctx, "UPDATE bids SET created_at = now() - interval '35 seconds' WHERE lot_id = $1", lotID); err != nil {
+		t.Fatalf("failed to age bids: %v", err)
+	}
 	err := service.finishLot(ctx, lotID)
 	if err != nil {
 		t.Errorf("finishLot failed due to balance vs hold deduction ordering: %v", err)
@@ -1247,6 +1253,10 @@ func TestFinishLot_DeletedWinner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to expire lot: %v", err)
 	}
+	_, err = pool.Exec(ctx, "UPDATE bids SET created_at = now() - interval '35 seconds' WHERE lot_id = $1", lotID)
+	if err != nil {
+		t.Fatalf("failed to age bids: %v", err)
+	}
 
 	// Finish lot
 	err = service.finishLot(ctx, lotID)
@@ -1285,6 +1295,10 @@ func TestFinishLot_DeletedSeller(t *testing.T) {
 	_, err = pool.Exec(ctx, "UPDATE lots SET ends_at = now() - interval '15 seconds' WHERE id = $1", lotID)
 	if err != nil {
 		t.Fatalf("failed to expire lot: %v", err)
+	}
+	_, err = pool.Exec(ctx, "UPDATE bids SET created_at = now() - interval '35 seconds' WHERE lot_id = $1", lotID)
+	if err != nil {
+		t.Fatalf("failed to age bids: %v", err)
 	}
 
 	// Finish lot
@@ -1360,5 +1374,184 @@ func TestActivateLot_PastEndsAt(t *testing.T) {
 		t.Errorf("activateLot allowed activating lot with ends_at in the past: lot status=%s", activeLot.Status)
 	}
 }
+
+// -----------------------------------------------------------------------------
+// 24. TestBid_AntiSniping_InactivityWindow
+// -----------------------------------------------------------------------------
+func TestBid_AntiSniping_InactivityWindow(t *testing.T) {
+	service, pool, _ := setupLotTest(t)
+	ctx := context.Background()
+
+	sellerID := createTestUser(t, pool, 1000, 0)
+	itemID := createTestItem(t, pool, sellerID)
+
+	// Create an active lot with ends_at set to now() + 2 * time.Second
+	initialEndsAt := time.Now().Add(2 * time.Second)
+	lotID := createTestLot(t, pool, sellerID, itemID, "active", 100, 10, &initialEndsAt)
+
+	bidder1ID := createTestUser(t, pool, 1000, 0)
+	// Bidder 1 places a valid bid before ends_at
+	err := service.bid(ctx, lotID, bidder1ID, 100)
+	if err != nil {
+		t.Fatalf("bidder 1 bid failed: %v", err)
+	}
+
+	// Wait for ends_at to pass into the past
+	time.Sleep(3 * time.Second)
+
+	// 1. Verify that ends_at in the database remains strictly FIXED (unchanged)
+	var dbEndsAt time.Time
+	err = pool.QueryRow(ctx, "SELECT ends_at FROM lots WHERE id = $1", lotID).Scan(&dbEndsAt)
+	if err != nil {
+		t.Fatalf("failed to query lot ends_at: %v", err)
+	}
+	diff := dbEndsAt.Sub(initialEndsAt)
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff > time.Second {
+		t.Errorf("ends_at was modified! expected fixed %v, got %v", initialEndsAt, dbEndsAt)
+	}
+
+	// 2. Bidder 2 places a counter-bid in overtime (after ends_at, but < 30s since previous bid)
+	bidder2ID := createTestUser(t, pool, 1000, 0)
+	err = service.bid(ctx, lotID, bidder2ID, 120)
+	if err != nil {
+		t.Fatalf("anti-sniping counter-bid failed: %v", err)
+	}
+
+	// 3. Try to finish lot immediately: finishLot must NOT close lot while bids are active!
+	err = service.finishLot(ctx, lotID)
+	if err != nil {
+		t.Fatalf("finishLot error: %v", err)
+	}
+	var lotStatus string
+	err = pool.QueryRow(ctx, "SELECT status FROM lots WHERE id = $1", lotID).Scan(&lotStatus)
+	if err != nil {
+		t.Fatalf("failed to query lot status: %v", err)
+	}
+	if lotStatus != "active" {
+		t.Errorf("lot was finished prematurely while anti-sniping window was active! status: %s", lotStatus)
+	}
+
+	// 4. Simulate 35 seconds of silence (no more bids) and ends_at past the 10s network buffer
+	_, err = pool.Exec(ctx, "UPDATE lots SET ends_at = now() - interval '35 seconds' WHERE id = $1", lotID)
+	if err != nil {
+		t.Fatalf("failed to age ends_at: %v", err)
+	}
+	_, err = pool.Exec(ctx, "UPDATE bids SET created_at = now() - interval '35 seconds' WHERE lot_id = $1", lotID)
+	if err != nil {
+		t.Fatalf("failed to age bids: %v", err)
+	}
+
+	// 5. Now finishLot must successfully close the lot
+	err = service.finishLot(ctx, lotID)
+	if err != nil {
+		t.Fatalf("finishLot after inactivity failed: %v", err)
+	}
+
+	var finalStatus string
+	var winnerID *uuid.UUID
+	var finishedAt *time.Time
+	err = pool.QueryRow(ctx, "SELECT status, winner_id, finished_at FROM lots WHERE id = $1", lotID).
+		Scan(&finalStatus, &winnerID, &finishedAt)
+	if err != nil {
+		t.Fatalf("failed to query lot after finish: %v", err)
+	}
+
+	if finalStatus != "finished" {
+		t.Errorf("expected status 'finished', got '%s'", finalStatus)
+	}
+	if winnerID == nil || *winnerID != bidder2ID {
+		t.Errorf("expected winner %v, got %v", bidder2ID, winnerID)
+	}
+	if finishedAt == nil {
+		t.Errorf("expected finished_at != nil after finish")
+	} else {
+		t.Logf("anti-sniping succeeded: ends_at stayed fixed at %v, counter-bid accepted in overtime, finished_at set to %v", dbEndsAt, *finishedAt)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 25. TestCleanExpiredLotPhotos_CandidateLots
+// -----------------------------------------------------------------------------
+func TestCleanExpiredLotPhotos_CandidateLots(t *testing.T) {
+	service, pool, _ := setupLotTest(t)
+	ctx := context.Background()
+
+	sellerID := createTestUser(t, pool, 1000, 0)
+	itemID := createTestItem(t, pool, sellerID)
+
+	photo1ID := uuid.New()
+	photo2ID := uuid.New()
+
+	// Insert into s3 table
+	hash1 := fmt.Sprintf("photo1_%s.jpg", photo1ID.String()[:8])
+	hash2 := fmt.Sprintf("photo2_%s.jpg", photo2ID.String()[:8])
+	_, err := pool.Exec(ctx, `
+		INSERT INTO s3 (id, hash)
+		VALUES ($1, $2), ($3, $4)
+	`, photo1ID, hash1, photo2ID, hash2)
+	if err != nil {
+		t.Fatalf("failed to insert s3 entries: %v", err)
+	}
+
+	// Insert dummy lot in status 'cancelled' created 35 days ago
+	descJSON := fmt.Sprintf(`{"photo": ["%s", "%s"], "images": ["%s", "%s"], "text": "Cancelled lot"}`,
+		photo1ID.String(), photo2ID.String(),
+		photo1ID.String(), photo2ID.String(),
+	)
+
+	var lotID int64
+	err = pool.QueryRow(ctx, `
+		INSERT INTO lots (seller_id, item_id, status, start_amount, min_step, title, description, created_at)
+		VALUES ($1, $2, 'cancelled', 100, 10, 'Cancelled Lot 35d', $3::jsonb, now() - interval '35 days')
+		RETURNING id
+	`, sellerID, itemID, descJSON).Scan(&lotID)
+	if err != nil {
+		t.Fatalf("failed to insert cancelled lot: %v", err)
+	}
+
+	// Call cleanPhotosCycle
+	service.cleanPhotosCycle(ctx)
+
+	// Query lot's description / photos from DB
+	var descRaw []byte
+	err = pool.QueryRow(ctx, "SELECT description FROM lots WHERE id = $1", lotID).Scan(&descRaw)
+	if err != nil {
+		t.Fatalf("failed to query lot description: %v", err)
+	}
+
+	var parsedDesc Description
+	if err := json.Unmarshal(descRaw, &parsedDesc); err == nil {
+		images := parsedDesc.GetImages()
+		if len(images) > 0 {
+			t.Errorf("expected photos array to be empty / null, got %v", images)
+		}
+	}
+
+	// Also check raw json map to ensure photo/images/photos are null or empty
+	var rawMap map[string]any
+	if err := json.Unmarshal(descRaw, &rawMap); err == nil {
+		for _, key := range []string{"photo", "images"} {
+			if val, exists := rawMap[key]; exists && val != nil {
+				if slice, ok := val.([]any); ok && len(slice) > 0 {
+					t.Errorf("expected description key %q to be empty or null, got %v", key, val)
+				}
+			}
+		}
+	}
+
+	// Assert: unused keys removed from s3 table
+	var s3Count int
+	err = pool.QueryRow(ctx, "SELECT count(*) FROM s3 WHERE id IN ($1, $2)", photo1ID, photo2ID).Scan(&s3Count)
+	if err != nil {
+		t.Fatalf("failed to query s3 count: %v", err)
+	}
+	if s3Count != 0 {
+		t.Errorf("expected 0 s3 records remaining for removed photos, got %d", s3Count)
+	}
+}
+
 
 

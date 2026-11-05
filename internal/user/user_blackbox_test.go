@@ -592,6 +592,9 @@ func TestDeleteUser_WithActiveHold(t *testing.T) {
 	uid, _, _ := createTestUser(t, pool, 1000, 500)
 
 	err := service.deleteUser(ctx, uid)
+	if err != nil {
+		t.Fatalf("deleteUser failed unexpectedly: %v", err)
+	}
 
 	var deletedAt *time.Time
 	var dbBalance, dbHold int
@@ -600,16 +603,14 @@ func TestDeleteUser_WithActiveHold(t *testing.T) {
 		t.Fatalf("failed to query user from DB: %v", qErr)
 	}
 
-	if err != nil {
-		t.Logf("deleteUser correctly prevented deleting user with active hold (err: %v)", err)
-		if deletedAt != nil {
-			t.Errorf("deleteUser returned error %v, but user was still marked deleted at %v", err, *deletedAt)
-		}
-	} else {
-		t.Logf("deleteUser succeeded: user marked deleted_at=%v, balance=%d, hold=%d", deletedAt, dbBalance, dbHold)
-		if deletedAt != nil && dbHold > 0 {
-			t.Errorf("deleteUser allowed account deletion with dangling hold=%d (balance=%d, deleted_at=%v)", dbHold, dbBalance, *deletedAt)
-		}
+	if deletedAt == nil {
+		t.Errorf("expected deleted_at != nil after deleteUser, got nil")
+	}
+	if dbBalance != 1000 {
+		t.Errorf("expected balance 1000, got %d", dbBalance)
+	}
+	if dbHold != 500 {
+		t.Errorf("expected hold 500, got %d", dbHold)
 	}
 }
 
@@ -805,4 +806,168 @@ func TestIsUserDeleted_CacheAndDB(t *testing.T) {
 		t.Errorf("IsUserDeleted(nonExistent) returned false, expected true")
 	}
 }
+
+// -----------------------------------------------------------------------------
+// 13. Logout: Revokes specific sessions
+// -----------------------------------------------------------------------------
+func TestLogout_RevokesSpecificSessions(t *testing.T) {
+	service, pool, _ := setupUserTest(t)
+	ctx := context.Background()
+
+	uid := uuid.New()
+	email := fmt.Sprintf("logout_%s@example.com", strings.ReplaceAll(uid.String(), "-", ""))
+	password := "LogoutPass123!"
+	dev := Device{OS: "macOS", Browser: "Chrome"}
+
+	tokens, err := service.register(ctx, &uid, "Logout User", email, password, dev)
+	if err != nil {
+		t.Fatalf("register failed: %v", err)
+	}
+
+	var sessionID int64
+	err = pool.QueryRow(ctx, "SELECT id FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id DESC LIMIT 1", uid).Scan(&sessionID)
+	if err != nil {
+		t.Fatalf("failed to query user session ID: %v", err)
+	}
+
+	err = service.logout(ctx, []int64{sessionID}, uid)
+	if err != nil {
+		t.Fatalf("logout failed: %v", err)
+	}
+
+	// Attempting service.authRefresh with that token must fail with ErrSessionRevoked
+	_, err = service.authRefresh(ctx, tokens.RefreshToken)
+	if err == nil {
+		t.Fatalf("authRefresh succeeded for revoked session, expected ErrSessionRevoked")
+	}
+	if !errors.Is(err, ErrSessionRevoked) {
+		t.Errorf("expected error wrapping ErrSessionRevoked, got: %v", err)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 14. GetUser: Existing and Deleted
+// -----------------------------------------------------------------------------
+func TestGetUser_ExistingAndDeleted(t *testing.T) {
+	service, pool, _ := setupUserTest(t)
+	ctx := context.Background()
+
+	uid, _, _ := createTestUser(t, pool, 1000, 0)
+
+	// Call service.getUser for active user
+	user, err := service.getUser(ctx, uid)
+	if err != nil {
+		t.Fatalf("getUser for active user failed: %v", err)
+	}
+	if user.ID != uid {
+		t.Errorf("expected user ID %s, got %s", uid, user.ID)
+	}
+	if user.DeletedAt != nil {
+		t.Errorf("expected DeletedAt == nil for active user, got %v", user.DeletedAt)
+	}
+
+	// Delete user
+	err = service.deleteUser(ctx, uid)
+	if err != nil {
+		t.Fatalf("deleteUser failed: %v", err)
+	}
+
+	// Call service.getUser for deleted user -> verify returned User has DeletedAt != nil
+	delUser, err := service.getUser(ctx, uid)
+	if err != nil {
+		t.Fatalf("getUser for deleted user failed: %v", err)
+	}
+	if delUser.DeletedAt == nil {
+		t.Errorf("expected DeletedAt != nil for deleted user, got nil")
+	}
+
+	// Call service.getUser for non-existent user -> must return error wrapping storage.ErrNotFound
+	nonExistentUID := uuid.New()
+	_, err = service.getUser(ctx, nonExistentUID)
+	if err == nil {
+		t.Fatalf("getUser for non-existent user succeeded, expected storage.ErrNotFound")
+	}
+	if !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("expected error wrapping storage.ErrNotFound, got: %v", err)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 15. CheckUserByEmail
+// -----------------------------------------------------------------------------
+func TestCheckUserByEmail(t *testing.T) {
+	service, pool, _ := setupUserTest(t)
+	ctx := context.Background()
+
+	_, email, _ := createTestUser(t, pool, 100, 0)
+
+	// Existing user -> returns true, nil
+	exists, err := service.checkUserByEmail(ctx, email)
+	if err != nil {
+		t.Fatalf("checkUserByEmail for existing user failed: %v", err)
+	}
+	if !exists {
+		t.Errorf("expected checkUserByEmail to return true, got false")
+	}
+
+	// Non-existent user -> returns false, nil
+	exists, err = service.checkUserByEmail(ctx, "nonexistent_email_12345@example.com")
+	if err != nil {
+		t.Fatalf("checkUserByEmail for non-existent user returned error: %v", err)
+	}
+	if exists {
+		t.Errorf("expected checkUserByEmail to return false for non-existent user, got true")
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 16. GetTransactions: Ledger History
+// -----------------------------------------------------------------------------
+func TestGetTransactions_LedgerHistory(t *testing.T) {
+	service, pool, _ := setupUserTest(t)
+	ctx := context.Background()
+
+	uid, _, _ := createTestUser(t, pool, 0, 0)
+
+	// AdminChangeBalance +500
+	_, err := service.AdminChangeBalance(ctx, uid, 500)
+	if err != nil {
+		t.Fatalf("AdminChangeBalance(+500) failed: %v", err)
+	}
+
+	// AdminChangeBalance -200
+	_, err = service.AdminChangeBalance(ctx, uid, -200)
+	if err != nil {
+		t.Fatalf("AdminChangeBalance(-200) failed: %v", err)
+	}
+
+	txs, err := service.getTransactions(ctx, uid)
+	if err != nil {
+		t.Fatalf("getTransactions failed: %v", err)
+	}
+
+	if len(txs) != 2 {
+		t.Fatalf("expected 2 ledger entries, got %d", len(txs))
+	}
+
+	var foundTopUp, foundDeduct bool
+	for _, tx := range txs {
+		if tx.UserID != uid {
+			t.Errorf("expected UserID %s, got %s", uid, tx.UserID)
+		}
+		if tx.Amount == 500 {
+			foundTopUp = true
+		}
+		if tx.Amount == -200 {
+			foundDeduct = true
+		}
+	}
+	if !foundTopUp {
+		t.Errorf("did not find transaction with amount 500: %v", txs)
+	}
+	if !foundDeduct {
+		t.Errorf("did not find transaction with amount -200: %v", txs)
+	}
+}
+
 

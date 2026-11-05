@@ -3,6 +3,7 @@ package item
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/cmd/cfg"
+	"github.com/ArtemChadaev/Auction/cmd/storage"
 	"github.com/ArtemChadaev/Auction/cmd/storageS3"
 	"github.com/ArtemChadaev/Auction/cmd/valkey"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -346,4 +348,146 @@ func TestGiftItem_ApprovedLot(t *testing.T) {
 		}
 	}
 }
+
+// -----------------------------------------------------------------------------
+// 8. GetItem: Existing and NotFound
+// -----------------------------------------------------------------------------
+func TestGetItem_ExistingAndNotFound(t *testing.T) {
+	service, pool, _ := setupItemTest(t)
+	ctx := context.Background()
+
+	userA := createTestUser(t, pool)
+	itemID := createTestItem(t, pool, userA)
+
+	// Existing item -> returns Item
+	item, err := service.getItem(ctx, itemID)
+	if err != nil {
+		t.Fatalf("getItem failed for existing item: %v", err)
+	}
+	if item.ID != itemID {
+		t.Errorf("expected item ID %d, got %d", itemID, item.ID)
+	}
+	if item.OwnerID != userA {
+		t.Errorf("expected owner ID %s, got %s", userA, item.OwnerID)
+	}
+
+	// Non-existent item -> returns error wrapping storage.ErrNotFound
+	_, err = service.getItem(ctx, 99999999)
+	if err == nil {
+		t.Errorf("getItem for non-existent item succeeded, expected error")
+	} else if !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("expected error wrapping storage.ErrNotFound, got: %v", err)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 9. GetMyItems
+// -----------------------------------------------------------------------------
+func TestGetMyItems(t *testing.T) {
+	service, pool, _ := setupItemTest(t)
+	ctx := context.Background()
+
+	userA := createTestUser(t, pool)
+	userB := createTestUser(t, pool)
+
+	_ = createTestItem(t, pool, userA)
+	_ = createTestItem(t, pool, userA)
+	_ = createTestItem(t, pool, userB)
+
+	itemsA, err := service.getMyItems(ctx, userA)
+	if err != nil {
+		t.Fatalf("getMyItems(userA) failed: %v", err)
+	}
+	if len(itemsA) != 2 {
+		t.Errorf("expected 2 items for user A, got %d", len(itemsA))
+	}
+
+	itemsB, err := service.getMyItems(ctx, userB)
+	if err != nil {
+		t.Fatalf("getMyItems(userB) failed: %v", err)
+	}
+	if len(itemsB) != 1 {
+		t.Errorf("expected 1 item for user B, got %d", len(itemsB))
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 10. GiftItem: To Self
+// -----------------------------------------------------------------------------
+func TestGiftItem_ToSelf(t *testing.T) {
+	service, pool, _ := setupItemTest(t)
+	ctx := context.Background()
+
+	userA := createTestUser(t, pool)
+	itemID := createTestItem(t, pool, userA)
+
+	err := service.giftItem(ctx, userA, userA, itemID, "gift to myself")
+	if err == nil {
+		t.Errorf("giftItem to self succeeded, expected error")
+	} else {
+		t.Logf("giftItem to self correctly returned error: %v", err)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// 11. NewOwnerWhoWinLot
+// -----------------------------------------------------------------------------
+func TestNewOwnerWhoWinLot(t *testing.T) {
+	service, pool, _ := setupItemTest(t)
+	ctx := context.Background()
+
+	seller := createTestUser(t, pool)
+	winner := createTestUser(t, pool)
+	itemID := createTestItem(t, pool, seller)
+
+	// Create finished lot
+	now := time.Now()
+	startedAt := now.Add(-2 * time.Hour)
+	finishedAt := now.Add(-1 * time.Hour)
+	var lotID int64
+	err := pool.QueryRow(ctx, `
+		INSERT INTO lots (seller_id, item_id, status, winner_id, start_amount, min_step, finish_amount, title, description, started_at, ends_at, finished_at)
+		VALUES ($1, $2, 'finished', $3, 100, 10, 150, 'Finished Lot', '{}'::jsonb, $4, $5, $5)
+		RETURNING id
+	`, seller, itemID, winner, startedAt, finishedAt).Scan(&lotID)
+	if err != nil {
+		t.Fatalf("failed to insert finished lot: %v", err)
+	}
+
+	err = service.NewOwnerWhoWinLot(ctx, seller, winner, itemID, lotID)
+	if err != nil {
+		t.Fatalf("NewOwnerWhoWinLot failed: %v", err)
+	}
+
+	// Assert: Item owner becomes winner
+	var currentOwner uuid.UUID
+	err = pool.QueryRow(ctx, "SELECT owner_id FROM items WHERE id = $1", itemID).Scan(&currentOwner)
+	if err != nil {
+		t.Fatalf("failed to query item owner: %v", err)
+	}
+	if currentOwner != winner {
+		t.Errorf("expected item owner %s, got %s", winner, currentOwner)
+	}
+
+	// Assert: item history record created
+	var oldUser, newUser uuid.UUID
+	var histLotID *int64
+	var histDesc *string
+	err = pool.QueryRow(ctx, `
+		SELECT old_user, new_user, lot_id, description 
+		FROM history_item 
+		WHERE item_id = $1 
+		ORDER BY id DESC LIMIT 1
+	`, itemID).Scan(&oldUser, &newUser, &histLotID, &histDesc)
+	if err != nil {
+		t.Fatalf("failed to query history_item: %v", err)
+	}
+	if oldUser != seller || newUser != winner {
+		t.Errorf("expected history old=%s, new=%s, got old=%s, new=%s", seller, winner, oldUser, newUser)
+	}
+	if histLotID == nil || *histLotID != lotID {
+		t.Errorf("expected history lot_id=%d, got %v", lotID, histLotID)
+	}
+}
+
 

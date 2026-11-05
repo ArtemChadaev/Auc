@@ -151,12 +151,18 @@ func (s *Service) finishLot(ctx context.Context, idLot int64) error {
 }
 
 // allFinish возвращает ID активных лотов, у которых истек срок ends_at с запасом 10 секунд на плохую сеть
+// и с момента последней ставки прошло не менее 30 секунд (механика anti-sniping).
 func (r *Repo) allFinish(ctx context.Context) ([]int64, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT id 
-		FROM lots 
-		WHERE status = $1 AND ends_at <= now() - INTERVAL '10 seconds' 
-		ORDER BY ends_at ASC`, Active)
+		SELECT l.id 
+		FROM lots l 
+		WHERE l.status = $1 
+		  AND l.ends_at <= now() - INTERVAL '10 seconds' 
+		  AND NOT EXISTS (
+		      SELECT 1 FROM bids b 
+		      WHERE b.lot_id = l.id AND b.created_at > now() - INTERVAL '30 seconds'
+		  )
+		ORDER BY l.ends_at ASC`, Active)
 	if err != nil {
 		return nil, fmt.Errorf("finish.allFinish: %w", storage.ErrRepo(err))
 	}
@@ -169,9 +175,14 @@ func (r *Repo) allFinish(ctx context.Context) ([]int64, error) {
 
 func (r *Repo) getLotForFinish(ctx context.Context, id int64) (Lot, error) {
 	row, err := r.db.Query(ctx, `
-		SELECT id, seller_id, item_id, status, winner_id, start_amount, min_step, finish_amount, title, description, created_at, started_at, ends_at, finished_at 
-		FROM lots 
-		WHERE id = $1 AND status = $2 AND ends_at <= now() - INTERVAL '10 seconds' 
+		SELECT l.id, l.seller_id, l.item_id, l.status, l.winner_id, l.start_amount, l.min_step, l.finish_amount, l.title, l.description, l.created_at, l.started_at, l.ends_at, l.finished_at 
+		FROM lots l 
+		WHERE l.id = $1 AND l.status = $2 
+		  AND l.ends_at <= now() - INTERVAL '10 seconds' 
+		  AND NOT EXISTS (
+		      SELECT 1 FROM bids b 
+		      WHERE b.lot_id = l.id AND b.created_at > now() - INTERVAL '30 seconds'
+		  )
 		FOR UPDATE SKIP LOCKED`, id, Active)
 	if err != nil {
 		return Lot{}, fmt.Errorf("finish.getLotForFinish: %w", storage.ErrRepo(err))
