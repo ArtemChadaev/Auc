@@ -5,10 +5,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: db
-      POSTGRES_USER: test
-      POSTGRES_PASSWORD: password
+      POSTGRES_USER: ${NAME_DB}
+      POSTGRES_PASSWORD: ${PASSWORD_DB}
     ports:
-      - "5432:5432"
+      - "5432:${PORT_DB}"
     volumes:
       - ./postgres_data:/var/lib/postgresql
       - ./migrations:/migrations:ro
@@ -22,8 +22,9 @@ services:
   valkey:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    command: valkey-server --requirepass ${PASSWORD_VALKEY}
     ports:
-      - "6379:6379"
+      - "6379:${PORT_VALKEY}"
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
@@ -42,8 +43,6 @@ services:
       - default
   go:
     image: ghcr.io/artemchadaev/auc-go:v0.1
-    environment:
-      - DEPLOY=true
     depends_on:
       postgres:
         condition: service_healthy

@@ -44,7 +44,7 @@ func main() {
 	defer stop()
 
 	// db
-	pool, err := pgxpool.New(ctx, "postgresql://test:password@"+cfg.Cfg.HostDB+":5432/db")
+	pool, err := pgxpool.New(ctx, "postgresql://"+cfg.Cfg.NameDB+":"+cfg.Cfg.PasswordDB+"@"+cfg.Cfg.HostDB+":"+cfg.Cfg.PortDB+"/db")
 	if err != nil {
 		slog.Error("main.db", "error", err)
 		return
@@ -83,8 +83,9 @@ func main() {
 
 	// valkey
 	vk, err := valkey.NewClient(ctx, valkey.Config{
-		Host: cfg.Cfg.HostValkey,
-		Port: cfg.Cfg.PortValkey,
+		Host:     cfg.Cfg.HostValkey,
+		Password: cfg.Cfg.PasswordValkey,
+		Port:     cfg.Cfg.PortValkey,
 	})
 	if err != nil {
 		slog.Error("main.valkey", "error", err)
