@@ -31,8 +31,9 @@ var (
 	ErrRespHashAlreadyExists    = Response{Code: http.StatusConflict, Error: "hash already exists"}
 	ErrRespFileAlreadyExists    = Response{Code: http.StatusConflict, Error: "file already exists"}
 	ErrRespUserAlreadyUploading = Response{Code: http.StatusConflict, Error: "user already has an active upload"}
+	ErrRespUploadLimit          = Response{Code: http.StatusTooManyRequests, Error: "upload limit reached: daily limit exceeded"}
 	ErrRespFileExpired          = Response{Code: http.StatusGone, Error: "file has expired"}
-	ErrRespDownloadLimit        = Response{Code: http.StatusTooManyRequests, Error: "download limit reached: only 1 download per day allowed"}
+	ErrRespDownloadLimit        = Response{Code: http.StatusTooManyRequests, Error: "download limit reached: daily limit exceeded"}
 
 	// User Limits
 	ErrRespFreeCoinLimit    = Response{Code: http.StatusTooManyRequests, Error: "free coins limit reached: only once per day allowed"}

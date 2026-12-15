@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/cmd/apperr"
+	"github.com/ArtemChadaev/Auction/cmd/cfg"
 	"github.com/ArtemChadaev/Auction/cmd/mimeType"
 	"github.com/ArtemChadaev/Auction/cmd/storageS3"
 	"github.com/redis/go-redis/v9"
@@ -26,7 +28,8 @@ var (
 	errForbidden            = apperr.NewAppErrorString("forbidden", -4)
 	errFileSizeMismatch     = apperr.NewAppErrorString("file size mismatch", -4)
 	errHashMismatch         = apperr.NewAppErrorString("file hash mismatch", -4)
-	errDownloadLimitReached = apperr.NewAppErrorString("download limit reached: only 1 download per day allowed", -4)
+	errDownloadLimitReached = apperr.NewAppErrorString("download limit reached: daily limit exceeded", -4)
+	errUploadLimitReached   = apperr.NewAppErrorString("upload limit reached: daily limit exceeded", -4)
 	errHashAlreadyExists    = apperr.NewAppErrorString("hash already exists", -4)
 	errCancelLimitReached   = apperr.NewAppErrorString("cancel limit reached: maximum 3 cancellations per hour allowed", -4)
 )
@@ -34,6 +37,40 @@ var (
 const (
 	processingSetKey = "upload:processing:keys"
 )
+
+func dailyUploadLimit() int {
+	if cfg.Cfg != nil {
+		return cfg.Cfg.DailyUploadLimit
+	}
+	return 1
+}
+
+func dailyDownloadLimit() int {
+	if cfg.Cfg != nil {
+		return cfg.Cfg.DailyDownloadLimit
+	}
+	return 1
+}
+
+func dailyLimitTTL(now time.Time) time.Duration {
+	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
+	ttl := time.Until(midnight)
+	if ttl <= 0 {
+		return time.Second
+	}
+	return ttl
+}
+
+func (s *Service) incrDailyLimit(ctx context.Context, key string, now time.Time) (int64, error) {
+	count, err := s.valkey.Raw().Incr(ctx, key).Result()
+	if err != nil {
+		return 0, err
+	}
+	if count == 1 {
+		_ = s.valkey.Raw().Expire(ctx, key, dailyLimitTTL(now)).Err()
+	}
+	return count, nil
+}
 
 type UploadPending struct {
 	UserID    uuid.UUID `json:"user_id"`
@@ -90,36 +127,51 @@ func (s *Service) getUploadStatus(ctx context.Context, uid uuid.UUID, key uuid.U
 }
 
 func (s *Service) createUploadURL(ctx context.Context, uid uuid.UUID, fileSize int64, sha256Hex, filename string) (string, uuid.UUID, error) {
-	// 1. Проверяем блокировку: у пользователя не более 1 активной загрузки
-	activeKey, err := s.valkey.Raw().Get(ctx, "upload:user:"+uid.String()+":active").Result()
-	if err != nil && !errors.Is(err, redis.Nil) {
-		return "", uuid.Nil(), fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
-	}
-	if activeKey != "" {
-		activeUUID, err := uuid.Parse(activeKey)
-		if err != nil {
-			return "", uuid.Nil(), fmt.Errorf("uploadManager.createUploadURL: invalid active key: %w", apperr.NewAppError(err, 4))
+	if uploadLimit := dailyUploadLimit(); uploadLimit > 0 {
+		// 1. Проверяем блокировку: у пользователя не более 1 активной загрузки
+		activeKey, err := s.valkey.Raw().Get(ctx, "upload:user:"+uid.String()+":active").Result()
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return "", uuid.Nil(), fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
 		}
-
-		pendingVal, err := s.valkey.Raw().Get(ctx, "upload:pending:"+activeKey).Result()
-		if err != nil {
-			if errors.Is(err, redis.Nil) {
-				return "", activeUUID, errUploadNotFound
+		if activeKey != "" {
+			activeUUID, err := uuid.Parse(activeKey)
+			if err != nil {
+				return "", uuid.Nil(), fmt.Errorf("uploadManager.createUploadURL: invalid active key: %w", apperr.NewAppError(err, 4))
 			}
-			return "", activeUUID, fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
+
+			pendingVal, err := s.valkey.Raw().Get(ctx, "upload:pending:"+activeKey).Result()
+			if err != nil {
+				if errors.Is(err, redis.Nil) {
+					return "", activeUUID, errUploadNotFound
+				}
+				return "", activeUUID, fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
+			}
+
+			var pending UploadPending
+			if err = json.Unmarshal([]byte(pendingVal), &pending); err != nil {
+				return "", activeUUID, fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
+			}
+
+			url, err := s.s3.GetURLForUpload(ctx, activeUUID, pending.FileSize)
+			if err != nil {
+				return "", activeUUID, fmt.Errorf("uploadManager.createUploadURL: %w", err)
+			}
+
+			return url, activeUUID, errUserAlreadyUploading
 		}
 
-		var pending UploadPending
-		if err = json.Unmarshal([]byte(pendingVal), &pending); err != nil {
-			return "", activeUUID, fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
+		// 1.1 Проверяем суточный лимит загрузок
+		now := time.Now().UTC()
+		limitKey := fmt.Sprintf("upload:daily:limit:%s:%s", uid.String(), now.Format("2006-01-02"))
+		countStr, err := s.valkey.Raw().Get(ctx, limitKey).Result()
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return "", uuid.Nil(), fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
 		}
-
-		url, err := s.s3.GetURLForUpload(ctx, activeUUID, pending.FileSize)
-		if err != nil {
-			return "", activeUUID, fmt.Errorf("uploadManager.createUploadURL: %w", err)
+		if countStr != "" {
+			if count, parseErr := strconv.Atoi(countStr); parseErr == nil && count >= uploadLimit {
+				return "", uuid.Nil(), errUploadLimitReached
+			}
 		}
-
-		return url, activeUUID, errUserAlreadyUploading
 	}
 
 	// 2. Проверяем, существует ли уже данный хеш в базе
@@ -381,6 +433,14 @@ func (s *Service) processFullUpload(ctx context.Context, pending UploadPending, 
 		return
 	}
 
+	if dailyUploadLimit() > 0 {
+		now := time.Now().UTC()
+		limitKey := fmt.Sprintf("upload:daily:limit:%s:%s", pending.UserID.String(), now.Format("2006-01-02"))
+		if _, limitErr := s.incrDailyLimit(context.Background(), limitKey, now); limitErr != nil {
+			apperr.Log(ctx, "uploadManager.processFullUpload: incr daily limit error", limitErr)
+		}
+	}
+
 	_ = s.setStatus(context.Background(), pending.Key, "completed", "", &item, metadata)
 }
 
@@ -453,20 +513,18 @@ func (s *Service) getDownloadURL(ctx context.Context, uid uuid.UUID, itemID int6
 
 	// TODO: Удаление файла из S3 делать при удалении аккаунта пользователя
 
-	// 2. Скачать можно только 1 раз в день с 1 uuid
-	now := time.Now().UTC()
-	dateStr := now.Format("2006-01-02")
-	limitKey := fmt.Sprintf("download:limit:%s:%s:%s", uid.String(), item.S3ID.String(), dateStr)
+	// 2. Проверка суточного лимита скачиваний (если > 0)
+	if downloadLimit := dailyDownloadLimit(); downloadLimit > 0 {
+		now := time.Now().UTC()
+		limitKey := fmt.Sprintf("download:limit:%s:%s:%s", uid.String(), item.S3ID.String(), now.Format("2006-01-02"))
 
-	midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
-	ttl := time.Until(midnight)
-
-	ok, err := s.valkey.Raw().SetNX(ctx, limitKey, "1", ttl).Result()
-	if err != nil {
-		return "", fmt.Errorf("uploadManager.getDownloadURL: %w", apperr.NewAppError(err, 4))
-	}
-	if !ok {
-		return "", errDownloadLimitReached
+		count, err := s.incrDailyLimit(ctx, limitKey, now)
+		if err != nil {
+			return "", fmt.Errorf("uploadManager.getDownloadURL: %w", apperr.NewAppError(err, 4))
+		}
+		if count > int64(downloadLimit) {
+			return "", errDownloadLimitReached
+		}
 	}
 
 	// Извлекаем имя файла из metadata, если есть

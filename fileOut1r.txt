@@ -1,0 +1,17 @@
+-rw-r--r--@  1 ima  staff  13954 2026-10-26 11:53 go.sum
+-rwxr-xr-x@  1 ima  staff   2872 2026-12-02 01:10 script.sh
+-rw-r--r--@  1 ima  staff   2815 2026-10-30 13:56 go.mod
+-rw-r--r--@  1 ima  staff   1442 2026-10-20 16:27 docker-compose.yaml
+-rw-r--r--@  1 ima  staff   1021 2026-12-02 01:01 fileOut1.txt
+-rw-r--r--@  1 ima  staff    834 2026-12-02 01:00 fileOut.txt
+drwxr-xr-x@ 19 ima  staff    608 2026-08-16 13:04 frontend
+-rw-r--r--@  1 ima  staff    512 2026-10-11 20:02 Dockerfile
+drwxr-xr-x@ 12 ima  staff    384 2026-08-19 15:43 cmd
+drwxr-xr-x@ 10 ima  staff    320 2026-10-11 20:02 apiTest
+drwxr-xr-x@  9 ima  staff    288 2026-08-13 17:15 docs
+drwxr-xr-x@  6 ima  staff    192 2026-08-19 16:18 migrations
+drwxr-xr-x@  6 ima  staff    192 2026-08-19 16:18 internal
+drwxr-xr-x   4 ima  staff    128 2026-10-26 15:27 postgres_data
+-rw-r--r--@  1 ima  staff     99 2026-10-20 16:27 Caddyfile
+drwxr-xr-x@  3 ima  staff     96 2026-10-26 11:52 skills
+-rw-r--r--@  1 ima  staff      0 2026-12-02 01:02 fileOut1r.txt

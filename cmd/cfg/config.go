@@ -6,6 +6,8 @@ import (
 
 type config struct {
 	Deploy              bool   `env:"DEPLOY,required,notEmpty"`
+	DailyUploadLimit    int    `env:"DAILY_UPLOAD_LIMIT" envDefault:"1"`
+	DailyDownloadLimit  int    `env:"DAILY_DOWNLOAD_LIMIT" envDefault:"1"`
 	HostDB              string `env:"HOST_DB" envDefault:"localhost"`
 	HostValkey          string `env:"HOST_VALKEY" envDefault:"localhost"`
 	PortValkey          string `env:"PORT_VALKEY" envDefault:"6379"`
@@ -37,6 +39,10 @@ func Init() error {
 	cfg, err := env.ParseAs[config]()
 	if err != nil {
 		return err
+	}
+	if !cfg.Deploy {
+		cfg.DailyUploadLimit = 0
+		cfg.DailyDownloadLimit = 0
 	}
 	Cfg = &cfg
 	return nil

@@ -120,6 +120,10 @@ func (h *Handler) getUploadURL(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		if errors.Is(err, errUploadLimitReached) {
+			httpx.WriteResponse(w, httpx.ErrRespUploadLimit)
+			return
+		}
 		if errors.Is(err, errHashAlreadyExists) {
 			httpx.WriteResponse(w, httpx.ErrRespHashAlreadyExists)
 			return
