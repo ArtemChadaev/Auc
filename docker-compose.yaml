@@ -1,4 +1,3 @@
-# Так чтобы заработало на серваке создать папку, туда docker-compose.yml с .env, Caddyfile и мб еще чтото
 services:
   postgres:
     image: postgres:18-alpine

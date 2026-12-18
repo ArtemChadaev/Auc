@@ -84,6 +84,10 @@ jobs:
         run: |
           sed -i -E "s|(image: .+):__VERSION__|\1:${TAG_NAME}|g" docker-compose.yaml
 
+      - name: Archive migrations
+        run: |
+          tar -czf migrations.tar.gz migrations
+
       - name: Create Release
         uses: softprops/action-gh-release@v3.0.6
         with:
@@ -93,3 +97,4 @@ jobs:
             docker-compose.yaml
             Caddyfile
             .env.example
+            migrations.tar.gz
