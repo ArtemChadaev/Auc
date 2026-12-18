@@ -1,4 +1,4 @@
-:80 {
+:443 {
   handle /api/* {
     reverse_proxy go:8080
   }

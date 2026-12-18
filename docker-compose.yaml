@@ -39,10 +39,12 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
     networks:
-      - caddy_net
+      - caddy
       - default
   go:
-    image: ghcr.io/artemchadaev/auc-go:v0.1
+    # НЕ ИСПОЛЬЗОВАТЬ :latest
+    # Плейсхолдер __VERSION__ автоматически заменяется на тег релиза в CI/CD; для ручного запуска подставьте нужную версию
+    image: ghcr.io/artemchadaev/auc-go:__VERSION__
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,7 +55,9 @@ services:
     networks:
       - default
   react:
-    image: ghcr.io/artemchadaev/auc-react:v0.1
+    # НЕ ИСПОЛЬЗОВАТЬ :latest
+    # Плейсхолдер __VERSION__ автоматически заменяется на тег релиза в CI/CD; для ручного запуска подставьте нужную версию
+    image: ghcr.io/artemchadaev/auc-react:__VERSION__
     networks:
       - default
 
