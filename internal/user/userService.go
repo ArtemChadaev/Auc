@@ -378,7 +378,7 @@ func (s *Service) CreateAdmin() error {
 	if check && err == nil {
 		return nil
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("userService.CreateAdmin: %w", err)
 	}
 
