@@ -61,5 +61,5 @@ services:
       - default
 
 networks:
-  caddy_net:
+  caddy:
     external: true
