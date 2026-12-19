@@ -27,7 +27,7 @@ func loadEnv() {
 	if err != nil {
 		return
 	}
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		envPath := filepath.Join(dir, ".env")
 		if f, err := os.Open(envPath); err == nil {
 			scanner := bufio.NewScanner(f)
@@ -560,7 +560,7 @@ func TestAdminTransferFunds_ConcurrentDeadlock(t *testing.T) {
 	const n = 20
 	errCh := make(chan error, n*2)
 
-	for i := 0; i < n; i++ {
+	for range n {
 		go func() {
 			errCh <- service.AdminTransferFunds(ctx, userA, userB, 10)
 		}()
@@ -569,7 +569,7 @@ func TestAdminTransferFunds_ConcurrentDeadlock(t *testing.T) {
 		}()
 	}
 
-	for i := 0; i < n*2; i++ {
+	for range n * 2 {
 		select {
 		case err := <-errCh:
 			if err != nil {
@@ -969,5 +969,3 @@ func TestGetTransactions_LedgerHistory(t *testing.T) {
 		t.Errorf("did not find transaction with amount -200: %v", txs)
 	}
 }
-
-

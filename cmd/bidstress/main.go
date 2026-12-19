@@ -141,7 +141,7 @@ func main() {
 
 			r := rand.New(rand.NewSource(time.Now().UnixNano() + int64(idx*1000)))
 
-			for b := 0; b < bidsPerUser; b++ {
+			for b := range bidsPerUser {
 				currentLast := atomic.LoadInt64(&globalLastBid)
 
 				var targetAmount int
@@ -157,7 +157,7 @@ func main() {
 				}
 
 				key := fmt.Sprintf("race_cli_%s_%d_%d", bidder.UUID[:8], b, time.Now().UnixNano())
-				reqBody, _ := json.Marshal(map[string]interface{}{
+				reqBody, _ := json.Marshal(map[string]any{
 					"amount":          targetAmount,
 					"idempotency_key": key,
 				})

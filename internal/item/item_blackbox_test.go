@@ -26,7 +26,7 @@ func loadItemEnv() {
 	if err != nil {
 		return
 	}
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		envPath := filepath.Join(dir, ".env")
 		if f, err := os.Open(envPath); err == nil {
 			scanner := bufio.NewScanner(f)
@@ -489,5 +489,3 @@ func TestNewOwnerWhoWinLot(t *testing.T) {
 		t.Errorf("expected history lot_id=%d, got %v", lotID, histLotID)
 	}
 }
-
-

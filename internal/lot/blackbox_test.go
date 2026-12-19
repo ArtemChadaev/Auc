@@ -29,7 +29,7 @@ func loadLotEnv() {
 	if err != nil {
 		return
 	}
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		envPath := filepath.Join(dir, ".env")
 		if f, err := os.Open(envPath); err == nil {
 			scanner := bufio.NewScanner(f)
@@ -982,7 +982,7 @@ func TestBid_ExpiredActiveLot(t *testing.T) {
 	itemID := createTestItem(t, pool, sellerID)
 
 	// Active lot whose ends_at is 5 minutes in the past (already expired, background finish hasn't run yet)
-	pastEndsAt := time.Now().Add(-5 * time.Minute - time.Duration(atomic.AddInt64(&lotEndsAtOffset, 1))*time.Second)
+	pastEndsAt := time.Now().Add(-5*time.Minute - time.Duration(atomic.AddInt64(&lotEndsAtOffset, 1))*time.Second)
 	lotID := createTestLot(t, pool, sellerID, itemID, "active", 100, 10, &pastEndsAt)
 
 	bidderID := createTestUser(t, pool, 1000, 0)
@@ -1552,6 +1552,3 @@ func TestCleanExpiredLotPhotos_CandidateLots(t *testing.T) {
 		t.Errorf("expected 0 s3 records remaining for removed photos, got %d", s3Count)
 	}
 }
-
-
-

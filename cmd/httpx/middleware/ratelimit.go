@@ -73,8 +73,8 @@ func getClientInfo(w http.ResponseWriter, r *http.Request) ClientInfo {
 
 	// 2. Если мидлварь вызвана до AuthAccessToken (в globalChain), проверяем Authorization header
 	authHeader := r.Header.Get("Authorization")
-	if strings.HasPrefix(authHeader, "Bearer ") {
-		token := strings.TrimPrefix(authHeader, "Bearer ")
+	if after, ok := strings.CutPrefix(authHeader, "Bearer "); ok {
+		token := after
 		if uid, _, err := user.VerifyAccessToken(token); err == nil {
 			return ClientInfo{
 				ID:        "user:" + uid.String(),

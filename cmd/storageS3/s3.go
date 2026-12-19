@@ -34,8 +34,7 @@ func isNotFound(err error) bool {
 	if errors.As(err, &respErr) && respErr.HTTPStatusCode() == 404 {
 		return true
 	}
-	var apiErr smithy.APIError
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
 		code := apiErr.ErrorCode()
 		if code == "NotFound" || code == "NoSuchKey" || code == "404" {
 			return true

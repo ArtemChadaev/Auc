@@ -216,7 +216,7 @@ func TestBidConcurrencyRace(t *testing.T) {
 
 			r := rand.New(rand.NewSource(time.Now().UnixNano() + int64(idx*1000)))
 
-			for b := 0; b < bidsPerUser; b++ {
+			for b := range bidsPerUser {
 				currentLast := atomic.LoadInt64(&globalLastBid)
 
 				// Strategically generate bid amounts:
@@ -242,7 +242,7 @@ func TestBidConcurrencyRace(t *testing.T) {
 				}
 
 				key := fmt.Sprintf("race_%s_%d_%d", bidder.UUID[:8], b, time.Now().UnixNano())
-				reqBody, _ := json.Marshal(map[string]interface{}{
+				reqBody, _ := json.Marshal(map[string]any{
 					"amount":          targetAmount,
 					"idempotency_key": key,
 				})
