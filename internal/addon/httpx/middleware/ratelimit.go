@@ -13,9 +13,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/cfg"
-	"github.com/ArtemChadaev/Auction/cmd/httpx"
-	"github.com/ArtemChadaev/Auction/cmd/valkey"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
+	"github.com/ArtemChadaev/Auction/internal/addon/httpx"
+	"github.com/ArtemChadaev/Auction/internal/addon/valkey"
 	"github.com/ArtemChadaev/Auction/internal/user"
 	"github.com/justinas/alice"
 	"github.com/redis/go-redis/v9"

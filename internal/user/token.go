@@ -7,8 +7,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/apperr"
-	"github.com/ArtemChadaev/Auction/cmd/cfg"
+	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/golang-jwt/jwt/v5"
 )
 

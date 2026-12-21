@@ -5,7 +5,7 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/ArtemChadaev/Auction/cmd/cfg"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 )
 
 func Logger(next http.Handler) http.Handler {

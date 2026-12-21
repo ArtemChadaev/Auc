@@ -14,10 +14,10 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/apperr"
-	"github.com/ArtemChadaev/Auction/cmd/cfg"
-	"github.com/ArtemChadaev/Auction/cmd/mimeType"
-	"github.com/ArtemChadaev/Auction/cmd/storageS3"
+	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
+	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/errgroup"
 )

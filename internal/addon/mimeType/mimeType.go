@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ArtemChadaev/Auction/cmd/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 	"github.com/gabriel-vasile/mimetype"
 )
 

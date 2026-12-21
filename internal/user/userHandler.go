@@ -8,11 +8,11 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/apperr"
-	"github.com/ArtemChadaev/Auction/cmd/cfg"
-	"github.com/ArtemChadaev/Auction/cmd/httpx"
-	"github.com/ArtemChadaev/Auction/cmd/mimeType"
-	"github.com/ArtemChadaev/Auction/cmd/storage"
+	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
+	"github.com/ArtemChadaev/Auction/internal/addon/httpx"
+	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/justinas/alice"
 )
 

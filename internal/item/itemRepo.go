@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/mimeType"
-	"github.com/ArtemChadaev/Auction/cmd/storage"
+	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/jackc/pgx/v5"
 )
 

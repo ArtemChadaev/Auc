@@ -12,10 +12,10 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/cfg"
-	"github.com/ArtemChadaev/Auction/cmd/storage"
-	"github.com/ArtemChadaev/Auction/cmd/storageS3"
-	"github.com/ArtemChadaev/Auction/cmd/valkey"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
+	"github.com/ArtemChadaev/Auction/internal/addon/storage"
+	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
+	"github.com/ArtemChadaev/Auction/internal/addon/valkey"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

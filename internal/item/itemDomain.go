@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/mimeType"
+	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 )
 
 // Каноничное расширение от mtype.Extension() -> разрешенные синонимы

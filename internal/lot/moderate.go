@@ -10,8 +10,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/apperr"
-	"github.com/ArtemChadaev/Auction/cmd/storage"
+	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/gabriel-vasile/mimetype"
 	"github.com/jackc/pgx/v5"
 )

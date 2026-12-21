@@ -3,7 +3,7 @@ package item
 import (
 	"io"
 
-	"github.com/ArtemChadaev/Auction/cmd/mimeType"
+	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 	"github.com/gabriel-vasile/mimetype"
 )
 

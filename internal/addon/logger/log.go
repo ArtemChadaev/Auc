@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/ArtemChadaev/Auction/cmd/cfg"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 )
 
 // Логи старта приложения и запуска Info, остальное debug

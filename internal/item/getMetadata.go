@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ArtemChadaev/Auction/cmd/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 	"github.com/bbrks/go-blurhash"
 	"github.com/mholt/archives"
 	"github.com/pdfcpu/pdfcpu/pkg/api"

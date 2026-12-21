@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/mimeType"
+	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 )
 
 // Мок-функции генерации метаданных без ошибок на основе структур из itemDomain.go

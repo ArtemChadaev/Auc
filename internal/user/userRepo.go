@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/cmd/storage"
+	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/jackc/pgx/v5"
 )
 

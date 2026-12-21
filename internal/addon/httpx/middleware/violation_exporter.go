@@ -8,9 +8,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/ArtemChadaev/Auction/cmd/apperr"
-	"github.com/ArtemChadaev/Auction/cmd/storageS3"
-	"github.com/ArtemChadaev/Auction/cmd/valkey"
+	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
+	"github.com/ArtemChadaev/Auction/internal/addon/valkey"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
