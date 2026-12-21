@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/jackc/pgx/v5"
 )
@@ -31,7 +31,7 @@ func (r *Repo) createS3(ctx context.Context, id uuid.UUID, hash string) error {
 	return nil
 }
 
-func (r *Repo) createItem(ctx context.Context, uid uuid.UUID, s3ID uuid.UUID, iType mimeType.ItemType, metadata json.RawMessage) (Item, error) {
+func (r *Repo) createItem(ctx context.Context, uid uuid.UUID, s3ID uuid.UUID, iType mimetype.ItemType, metadata json.RawMessage) (Item, error) {
 	var item Item
 	row := r.db.QueryRow(ctx, `
 		INSERT INTO items (creator_id, owner_id, s3_id, type, metadata) 

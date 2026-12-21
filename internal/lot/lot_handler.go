@@ -17,7 +17,7 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx"
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx/middleware"
-	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
 	"github.com/ArtemChadaev/Auction/internal/user"
@@ -71,7 +71,7 @@ func (r *reqNewLot) check() error {
 	}
 	if r.Description.Type != "" {
 		switch r.Description.Type {
-		case mimeType.Image, mimeType.Model3D, mimeType.Audio, mimeType.Video, mimeType.Document, mimeType.Archive:
+		case mimetype.Image, mimetype.Model3D, mimetype.Audio, mimetype.Video, mimetype.Document, mimetype.Archive:
 		default:
 			return errors.New("invalid description type")
 		}
@@ -585,8 +585,8 @@ func (h *Handler) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteResponse(w, httpx.ErrRespPhotoUploadLimit)
 			return
 		}
-		if errors.Is(err, mimeType.ErrUnsupportedType) || errors.Is(err, mimeType.ErrInvalidExtension) ||
-			errors.Is(err, mimeType.ErrNotImage) || errors.Is(err, mimeType.ErrFileSizeExceeded) {
+		if errors.Is(err, mimetype.ErrUnsupportedType) || errors.Is(err, mimetype.ErrInvalidExtension) ||
+			errors.Is(err, mimetype.ErrNotImage) || errors.Is(err, mimetype.ErrFileSizeExceeded) {
 			httpx.WriteResponse(w, httpx.Response{
 				Code:  http.StatusBadRequest,
 				Error: err.Error(),

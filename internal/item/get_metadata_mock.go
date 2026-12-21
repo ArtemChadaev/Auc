@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 )
 
 // Мок-функции генерации метаданных без ошибок на основе структур из itemDomain.go
@@ -76,24 +76,24 @@ func mockArchiveMetadata(header headerMetadata) ArchiveMetadata {
 }
 
 // createItemMetadata генерирует моковые метаданные без ошибок
-func createItemMetadata(ctx context.Context, iType mimeType.ItemType, mType string, hmData headerMetadata, pr *io.PipeReader) (json.RawMessage, error) {
+func createItemMetadata(ctx context.Context, iType mimetype.ItemType, mType string, hmData headerMetadata, pr *io.PipeReader) (json.RawMessage, error) {
 	if pr != nil {
 		_, _ = io.Copy(io.Discard, pr)
 	}
 
 	var meta any
 	switch iType {
-	case mimeType.Image:
+	case mimetype.Image:
 		meta = mockImageMetadata(hmData)
-	case mimeType.Model3D:
+	case mimetype.Model3D:
 		meta = mockModel3DMetadata(hmData)
-	case mimeType.Audio:
+	case mimetype.Audio:
 		meta = mockAudioMetadata(hmData)
-	case mimeType.Video:
+	case mimetype.Video:
 		meta = mockVideoMetadata(hmData)
-	case mimeType.Document:
+	case mimetype.Document:
 		meta = mockDocumentMetadata(hmData)
-	case mimeType.Archive:
+	case mimetype.Archive:
 		meta = mockArchiveMetadata(hmData)
 	default:
 		meta = mockImageMetadata(hmData)

@@ -1,4 +1,4 @@
-package mimeType
+package mimetype
 
 import (
 	"errors"
@@ -112,7 +112,7 @@ func ValidateSample(r io.Reader, filename string, fileSize int64) (ItemType, *mi
 	sample := make([]byte, 512)
 	n, err := io.ReadFull(r, sample)
 	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-		return "", nil, fmt.Errorf("mimeType.ValidateSample: %w", apperr.NewAppError(err, 4))
+		return "", nil, fmt.Errorf("mimetype.ValidateSample: %w", apperr.NewAppError(err, 4))
 	}
 	if n == 0 {
 		return "", nil, ErrUnsupportedType
@@ -163,7 +163,7 @@ func ValidatePhoto(r io.Reader, filename string, fileSize int64) (*mimetype.MIME
 	sample := make([]byte, 512)
 	n, err := io.ReadFull(r, sample)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return nil, fmt.Errorf("mimeType.ValidatePhoto: %w", apperr.NewAppError(err, 4))
+		return nil, fmt.Errorf("mimetype.ValidatePhoto: %w", apperr.NewAppError(err, 4))
 	}
 	if n == 0 {
 		return nil, ErrUnsupportedType

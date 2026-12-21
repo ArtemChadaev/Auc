@@ -12,7 +12,7 @@ import (
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
-	"github.com/gabriel-vasile/mimetype"
+	 gvmimetype "github.com/gabriel-vasile/mimetype"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -221,7 +221,7 @@ func (s *Service) checkLotPhotos(ctx context.Context, lot Lot) (reason string, o
 			}
 
 			// Проверяем, что файл в S3 является валидным растровым изображением (JPEG, PNG, WebP)
-			mtype := mimetype.Detect(sample[:n])
+			mtype := gvmimetype.Detect(sample[:n])
 			if !strings.HasPrefix(mtype.String(), "image/") || mtype.String() == "image/svg+xml" {
 				return fmt.Sprintf("Фотография %s не является допустимым растровым изображением", cleanKey), false, false
 			}

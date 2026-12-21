@@ -8,7 +8,7 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
-	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 )
 
 // PublicPhotosBucket публичный базовый URL бакета photosS3.
@@ -57,7 +57,7 @@ type Lot struct {
 }
 
 type Description struct {
-	Type         mimeType.ItemType `json:"type,omitempty"`
+	Type         mimetype.ItemType `json:"type,omitempty"`
 	Tags         *[25]string       `json:"tags,omitempty"`
 	PhotoURL     *[10]string       `json:"photo,omitempty"`
 	Images       *[10]string       `json:"images,omitempty"`

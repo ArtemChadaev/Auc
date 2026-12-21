@@ -2233,7 +2233,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
-                    "$ref": "#/definitions/mimeType.ItemType"
+                    "$ref": "#/definitions/mimetype.ItemType"
                 }
             }
         },
@@ -2345,7 +2345,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
-                    "$ref": "#/definitions/mimeType.ItemType"
+                    "$ref": "#/definitions/mimetype.ItemType"
                 }
             }
         },
@@ -2444,7 +2444,7 @@ const docTemplate = `{
                 }
             }
         },
-        "mimeType.ItemType": {
+        "mimetype.ItemType": {
             "type": "string",
             "enum": [
                 "image",

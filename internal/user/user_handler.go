@@ -11,7 +11,7 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx"
-	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/justinas/alice"
 )
@@ -454,7 +454,7 @@ func (h *Handler) updateAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	if _, err = mimeType.ValidatePhoto(file, header.Filename, header.Size); err != nil {
+	if _, err = mimetype.ValidatePhoto(file, header.Filename, header.Size); err != nil {
 		apperr.Log(r.Context(), "", err)
 		httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 		return

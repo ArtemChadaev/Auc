@@ -6,7 +6,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 )
 
 // Каноничное расширение от mtype.Extension() -> разрешенные синонимы
@@ -42,7 +42,7 @@ type Item struct {
 	CreatorID uuid.UUID         `db:"creator_id" json:"creator_id"`
 	OwnerID   uuid.UUID         `db:"owner_id" json:"owner_id"`
 	S3ID      uuid.UUID         `db:"s3_id" json:"-"`
-	Type      mimeType.ItemType `db:"type" json:"type"`
+	Type      mimetype.ItemType `db:"type" json:"type"`
 	MetaData  json.RawMessage   `db:"metadata" json:"metadata" swaggertype:"object"`
 	CreatedAt time.Time         `db:"created_at" json:"created_at"`
 }

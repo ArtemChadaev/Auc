@@ -12,7 +12,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
 	"github.com/ArtemChadaev/Auction/internal/addon/valkey"
@@ -298,8 +298,8 @@ func (s *Service) approve(ctx context.Context, id int64) error {
 }
 
 func (s *Service) uploadPhoto(ctx context.Context, uid uuid.UUID, r io.Reader, filename string, size int64) (string, string, string, error) {
-	if size > mimeType.MaxPhotoSize {
-		return "", "", "", mimeType.ErrFileSizeExceeded
+	if size > mimetype.MaxPhotoSize {
+		return "", "", "", mimetype.ErrFileSizeExceeded
 	}
 
 	// Защита от спама и перегрузки: лимит на загрузку фотографий (не более 30 фото в час на пользователя)
@@ -316,15 +316,15 @@ func (s *Service) uploadPhoto(ctx context.Context, uid uuid.UUID, r io.Reader, f
 		}
 	}
 
-	fileBytes, err := io.ReadAll(io.LimitReader(r, mimeType.MaxPhotoSize+1))
+	fileBytes, err := io.ReadAll(io.LimitReader(r, mimetype.MaxPhotoSize+1))
 	if err != nil {
 		return "", "", "", fmt.Errorf("lotService.uploadPhoto: read file: %w", err)
 	}
-	if int64(len(fileBytes)) > mimeType.MaxPhotoSize {
-		return "", "", "", mimeType.ErrFileSizeExceeded
+	if int64(len(fileBytes)) > mimetype.MaxPhotoSize {
+		return "", "", "", mimetype.ErrFileSizeExceeded
 	}
 
-	mtype, err := mimeType.ValidatePhoto(bytes.NewReader(fileBytes), filename, int64(len(fileBytes)))
+	mtype, err := mimetype.ValidatePhoto(bytes.NewReader(fileBytes), filename, int64(len(fileBytes)))
 	if err != nil {
 		return "", "", "", fmt.Errorf("lotService.uploadPhoto.ValidatePhoto: %w", err)
 	}
