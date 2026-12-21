@@ -8,7 +8,7 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
-	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 )
 
 // PublicPhotosBucket публичный базовый URL бакета photosS3.

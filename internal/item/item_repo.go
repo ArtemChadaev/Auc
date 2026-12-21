@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"uuid"
 
-	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	"github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/jackc/pgx/v5"
 )

@@ -11,7 +11,7 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx"
-	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimeType"
+	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/justinas/alice"
 )
