@@ -271,7 +271,7 @@ func (h *Handler) confirmUpload(w http.ResponseWriter, r *http.Request) {
 // @Failure 500 {object} httpx.Response "Ошибка обработки файла или внутренняя ошибка"
 // @Router /api/upload/status [get]
 func (h *Handler) getUploadStatus(w http.ResponseWriter, r *http.Request) {
-	uid, err := cfg.GetUID(r.Context())
+	_, err := cfg.GetUID(r.Context())
 	if err != nil {
 		apperr.Log(r.Context(), "getUploadStatus.GetUID", err)
 		httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
@@ -296,7 +296,7 @@ func (h *Handler) getUploadStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	status, err := h.service.getUploadStatus(r.Context(), uid, key)
+	status, err := h.service.getUploadStatus(r.Context(), key)
 	if err != nil {
 		if errors.Is(err, errUploadNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)

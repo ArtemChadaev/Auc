@@ -27,15 +27,6 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-var (
-	ErrImageNotSquare       = apperr.NewAppErrorString("image must be square", -4)
-	ErrInvalidImage         = apperr.NewAppErrorString("invalid image data", -4)
-	ErrFreeCoinLimitReached = apperr.NewAppErrorString("free coins limit reached: only once per day allowed", -4)
-	ErrInsufficientBalance  = apperr.NewAppErrorString("insufficient balance", -4)
-	ErrSameUser             = apperr.NewAppErrorString("sender and receiver must be different users", -4)
-	ErrInvalidAmount        = apperr.NewAppErrorString("amount must be non-zero", -4)
-)
-
 type Service struct {
 	repo   *Repo
 	pool   *pgxpool.Pool
@@ -53,23 +44,23 @@ func NewService(repo *Repo, pool *pgxpool.Pool, s3 *storageS3.Client, valkey *va
 }
 
 const (
-	SaltLength  = 16
-	Time        = 1
-	Memory      = 64 * 1024
-	Parallelism = 4
-	KeyLength   = 32
+	saltLength  = 16
+	argonTime   = 1
+	memory      = 64 * 1024
+	parallelism = 4
+	keyLength   = 32
 )
 
 func createPassword(password string) (string, error) {
-	salt := make([]byte, SaltLength)
+	salt := make([]byte, saltLength)
 	_, err := rand.Read(salt)
 	if err != nil {
 		return "", fmt.Errorf(`userService.createPassword: %v`, apperr.NewAppError(err, 4))
 	}
-	hash := argon2.IDKey([]byte(password), salt, Time, Memory, Parallelism, KeyLength)
+	hash := argon2.IDKey([]byte(password), salt, argonTime, memory, parallelism, keyLength)
 	b64Salt := base64.RawStdEncoding.EncodeToString(salt)
 	b64PassHash := base64.RawStdEncoding.EncodeToString(hash)
-	pass := fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, Memory, Time, Parallelism, b64Salt, b64PassHash)
+	pass := fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, memory, argonTime, parallelism, b64Salt, b64PassHash)
 	return pass, nil
 }
 
@@ -87,7 +78,7 @@ func checkPassword(passHash, password string) error {
 	if err != nil {
 		return apperr.NewAppErrorString("userService.checkPassword", 4)
 	}
-	passDB := argon2.IDKey([]byte(password), salt, Time, Memory, Parallelism, KeyLength)
+	passDB := argon2.IDKey([]byte(password), salt, argonTime, memory, parallelism, keyLength)
 
 	if subtle.ConstantTimeCompare(passDB, pass) != 1 {
 		return apperr.NewAppErrorString("userService.checkPassword", -4)
@@ -95,8 +86,8 @@ func checkPassword(passHash, password string) error {
 	return nil
 }
 
-func (s *Service) register(ctx context.Context, uid *uuid.UUID, name string, email string, password string, device Device) (Tokens, error) {
-	var tokens Tokens
+func (s *Service) register(ctx context.Context, uid *uuid.UUID, name, email, password string, device device) (tokens, error) {
+	var tokens tokens
 
 	pass, err := createPassword(password)
 	if err != nil {
@@ -117,20 +108,20 @@ func (s *Service) register(ctx context.Context, uid *uuid.UUID, name string, ema
 		return tokens, fmt.Errorf("userService.register: %w", err)
 	}
 
-	sha := sha256.Sum256([]byte(tokens.RefreshToken))
+	sha := sha256.Sum256([]byte(tokens.refreshToken))
 	if err = s.repo.newToken(ctx, *uid, sha[:], device); err != nil {
 		return tokens, fmt.Errorf("userService.register: %w", err)
 	}
 
 	if s.valkey != nil && s.valkey.Raw() != nil {
-		_ = SetUserDeletedCache(ctx, s.valkey, *uid, false)
+		_ = setUserDeletedCache(ctx, s.valkey, *uid, false)
 	}
 
 	return tokens, nil
 }
 
-func (s *Service) authPassword(ctx context.Context, email string, password string, device Device) (Tokens, error) {
-	var tokens Tokens
+func (s *Service) authPassword(ctx context.Context, email string, password string, device device) (tokens, error) {
+	var tokens tokens
 
 	uid, passHash, role, deletedAt, err := s.repo.login(ctx, email)
 	if err != nil {
@@ -138,9 +129,9 @@ func (s *Service) authPassword(ctx context.Context, email string, password strin
 	}
 	if deletedAt != nil {
 		if s.valkey != nil && s.valkey.Raw() != nil {
-			_ = SetUserDeletedCache(ctx, s.valkey, uid, true)
+			_ = setUserDeletedCache(ctx, s.valkey, uid, true)
 		}
-		return tokens, fmt.Errorf("userService.authPassword: %w", ErrUserDeleted)
+		return tokens, fmt.Errorf("userService.authPassword: %w", errUserDeleted)
 	}
 	if err = checkPassword(passHash, password); err != nil {
 		return tokens, fmt.Errorf("userService.authPassword: %w", err)
@@ -151,65 +142,65 @@ func (s *Service) authPassword(ctx context.Context, email string, password strin
 		return tokens, fmt.Errorf("userService.authPassword: %w", err)
 	}
 
-	sha := sha256.Sum256([]byte(tokens.RefreshToken))
+	sha := sha256.Sum256([]byte(tokens.refreshToken))
 	if err = s.repo.newToken(ctx, uid, sha[:], device); err != nil {
 		return tokens, fmt.Errorf("userService.authPassword: %w", err)
 	}
 
 	if s.valkey != nil && s.valkey.Raw() != nil {
-		_ = SetUserDeletedCache(ctx, s.valkey, uid, false)
+		_ = setUserDeletedCache(ctx, s.valkey, uid, false)
 	}
 
 	return tokens, nil
 }
 
-func (s *Service) authRefresh(ctx context.Context, refresh string) (Tokens, error) {
+func (s *Service) authRefresh(ctx context.Context, refresh string) (tokens, error) {
 	sha := sha256.Sum256([]byte(refresh))
 	userSession, err := s.repo.findToken(ctx, sha[:])
 	if err != nil {
-		return Tokens{}, fmt.Errorf("userService.authRefresh: %w", err)
+		return tokens{}, fmt.Errorf("userService.authRefresh: %w", err)
 	}
 
 	email, role, deletedAt, err := s.repo.getEmailRoleByID(ctx, userSession.UserID)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
-			return Tokens{}, fmt.Errorf("userService.authRefresh: %w", ErrUserDeleted)
+			return tokens{}, fmt.Errorf("userService.authRefresh: %w", errUserDeleted)
 		}
-		return Tokens{}, fmt.Errorf("userService.authRefresh: %w", err)
+		return tokens{}, fmt.Errorf("userService.authRefresh: %w", err)
 	}
 	if deletedAt != nil {
 		_ = s.repo.deleteAllSessions(ctx, userSession.UserID)
 		if s.valkey != nil && s.valkey.Raw() != nil {
-			_ = SetUserDeletedCache(ctx, s.valkey, userSession.UserID, true)
+			_ = setUserDeletedCache(ctx, s.valkey, userSession.UserID, true)
 		}
-		return Tokens{}, fmt.Errorf("userService.authRefresh: %w", ErrUserDeleted)
+		return tokens{}, fmt.Errorf("userService.authRefresh: %w", errUserDeleted)
 	}
 	if userSession.RevokedAt != nil {
-		return Tokens{}, fmt.Errorf("userService.authRefresh: %w", ErrSessionRevoked)
+		return tokens{}, fmt.Errorf("userService.authRefresh: %w", errSessionRevoked)
 	}
 
 	// Токен закончится раньше чем через 7 дней
 	if userSession.ExpiresAt.Before(time.Now().UTC().Add(7 * 24 * time.Hour)) {
 		if userSession, err = s.repo.updateToken(ctx, sha[:]); err != nil {
-			return Tokens{}, fmt.Errorf("userService.authRefresh: %w", err)
+			return tokens{}, fmt.Errorf("userService.authRefresh: %w", err)
 		}
 	}
 	accessToken, err := generateAccessToken(email, userSession.UserID, role)
 	if err != nil {
-		return Tokens{}, fmt.Errorf("userService.authRefresh: %w", err)
+		return tokens{}, fmt.Errorf("userService.authRefresh: %w", err)
 	}
 
 	if s.valkey != nil && s.valkey.Raw() != nil {
-		_ = SetUserDeletedCache(ctx, s.valkey, userSession.UserID, false)
+		_ = setUserDeletedCache(ctx, s.valkey, userSession.UserID, false)
 	}
 
-	return Tokens{
-		AccessToken:  accessToken,
-		RefreshToken: refresh,
+	return tokens{
+		accessToken:  accessToken,
+		refreshToken: refresh,
 	}, nil
 }
 
-func (s *Service) tokenResponds(ctx context.Context, refresh string) (Session, error) {
+func (s *Service) tokenResponds(ctx context.Context, refresh string) (session, error) {
 	sha := sha256.Sum256([]byte(refresh))
 	userSession, err := s.repo.findCurrentToken(ctx, sha[:])
 	if err != nil {
@@ -218,9 +209,9 @@ func (s *Service) tokenResponds(ctx context.Context, refresh string) (Session, e
 	return userSession, nil
 }
 
-func (s *Service) logout(ctx context.Context, refreshId []int64, uid uuid.UUID) error {
+func (s *Service) logout(ctx context.Context, refreshID []int64, uid uuid.UUID) error {
 	var err error
-	for _, id := range refreshId {
+	for _, id := range refreshID {
 		if err = s.repo.revokedToken(ctx, id, uid); err != nil {
 			break
 		}
@@ -231,7 +222,7 @@ func (s *Service) logout(ctx context.Context, refreshId []int64, uid uuid.UUID) 
 	return nil
 }
 
-func (s *Service) findTokens(ctx context.Context, uid uuid.UUID, current bool) ([]Session, error) {
+func (s *Service) findTokens(ctx context.Context, uid uuid.UUID, current bool) ([]session, error) {
 	if current {
 		sessions, err := s.repo.findAllCurrentTokens(ctx, uid)
 		if err != nil {
@@ -291,14 +282,10 @@ func (s *Service) deleteUser(ctx context.Context, uid uuid.UUID) error {
 	}
 
 	if s.valkey != nil && s.valkey.Raw() != nil {
-		_ = SetUserDeletedCache(ctx, s.valkey, uid, true)
+		_ = setUserDeletedCache(ctx, s.valkey, uid, true)
 	}
 
 	return nil
-}
-
-func (s *Service) IsUserDeleted(ctx context.Context, uid uuid.UUID) (bool, error) {
-	return CheckUserDeleted(ctx, s.valkey, s.pool, uid)
 }
 
 func (s *Service) updateAvatar(ctx context.Context, uid uuid.UUID, r io.Reader) (uuid.UUID, error) {
@@ -327,7 +314,7 @@ func (s *Service) updateAvatar(ctx context.Context, uid uuid.UUID, r io.Reader) 
 	}
 	webpBytes := out.Bytes()
 	if len(webpBytes) == 0 {
-		return uuid.Nil(), fmt.Errorf("userService.updateAvatar: %w", ErrInvalidImage)
+		return uuid.Nil(), fmt.Errorf("userService.updateAvatar: %w", errInvalidImage)
 	}
 
 	// Генерируем SHA-256 хеш полученного WebP
@@ -374,28 +361,6 @@ func (s *Service) checkUserByEmail(ctx context.Context, email string) (bool, err
 	return check, nil
 }
 
-func (s *Service) CreateAdmin() error {
-	ctx := context.Background()
-	check, err := s.checkUserByEmail(ctx, cfg.Cfg.AdminEmail)
-	if check && err == nil {
-		return nil
-	}
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("userService.CreateAdmin: %w", err)
-	}
-
-	uid := uuid.New()
-	tokens, err := s.register(ctx, &uid, "Admin", cfg.Cfg.AdminEmail, cfg.Cfg.AdminPassword, Device{})
-	if err != nil {
-		return fmt.Errorf("userService.CreateAdmin: %w", err)
-	}
-	if err = s.setAdmin(ctx, uid); err != nil {
-		return fmt.Errorf("userService.CreateAdmin: %w", err)
-	}
-	slog.Info("create new user", slog.String("uid", uid.String()), slog.Any("tokens", tokens))
-	return nil
-}
-
 func (s *Service) changeBalance(ctx context.Context, uid uuid.UUID, changeBalance int) error {
 	if _, err := s.repo.changeBalance(ctx, uid, changeBalance); err != nil {
 		return fmt.Errorf("userService.changeBalance: %w", err)
@@ -423,7 +388,7 @@ func (s *Service) claimFreeCoin(ctx context.Context, uid uuid.UUID) (User, error
 			return User{}, fmt.Errorf("userService.claimFreeCoin: check limit in redis: %w", apperr.NewAppError(err, 4))
 		}
 		if !ok {
-			return User{}, ErrFreeCoinLimitReached
+			return User{}, errFreeCoinLimitReached
 		}
 	}
 
@@ -494,14 +459,14 @@ func (s *Service) claimFreeCoin(ctx context.Context, uid uuid.UUID) (User, error
 	return user, nil
 }
 
-func (s *Service) getTransactions(ctx context.Context, uid uuid.UUID) ([]LedgerEntry, error) {
+func (s *Service) getTransactions(ctx context.Context, uid uuid.UUID) ([]ledgerEntry, error) {
 	return s.repo.getLedgerEntries(ctx, uid)
 }
 
 // AdminChangeBalance начисляет или списывает средства пользователю администратором с созданием записи в журнале.
 func (s *Service) AdminChangeBalance(ctx context.Context, targetUID uuid.UUID, amount int) (int, error) {
 	if amount == 0 {
-		return 0, fmt.Errorf("userService.AdminChangeBalance: %w", ErrInvalidAmount)
+		return 0, fmt.Errorf("userService.AdminChangeBalance: %w", errInvalidAmount)
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -519,7 +484,7 @@ func (s *Service) AdminChangeBalance(ctx context.Context, targetUID uuid.UUID, a
 	}
 
 	if amount < 0 && targetUser.Balance+amount < targetUser.Hold {
-		return 0, fmt.Errorf("userService.AdminChangeBalance: %w", ErrInsufficientBalance)
+		return 0, fmt.Errorf("userService.AdminChangeBalance: %w", errInsufficientBalance)
 	}
 
 	newBalance, err := txRepo.changeBalance(ctx, targetUID, amount)
@@ -545,10 +510,10 @@ func (s *Service) AdminChangeBalance(ctx context.Context, targetUID uuid.UUID, a
 // AdminTransferFunds переводит средства между пользователями с защитой от deadlock (сортировка по UUID) и записью в журнал.
 func (s *Service) AdminTransferFunds(ctx context.Context, fromUID, toUID uuid.UUID, amount int) error {
 	if fromUID == toUID {
-		return fmt.Errorf("userService.AdminTransferFunds: %w", ErrSameUser)
+		return fmt.Errorf("userService.AdminTransferFunds: %w", errSameUser)
 	}
 	if amount <= 0 {
-		return fmt.Errorf("userService.AdminTransferFunds: %w", ErrInvalidAmount)
+		return fmt.Errorf("userService.AdminTransferFunds: %w", errInvalidAmount)
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -583,7 +548,7 @@ func (s *Service) AdminTransferFunds(ctx context.Context, fromUID, toUID uuid.UU
 	}
 
 	if fromUser.Balance-fromUser.Hold < amount {
-		return fmt.Errorf("userService.AdminTransferFunds: %w", ErrInsufficientBalance)
+		return fmt.Errorf("userService.AdminTransferFunds: %w", errInsufficientBalance)
 	}
 
 	fromNewBalance, err := txRepo.changeBalance(ctx, fromUID, -amount)
@@ -605,5 +570,28 @@ func (s *Service) AdminTransferFunds(ctx context.Context, fromUID, toUID uuid.UU
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("userService.AdminTransferFunds.commit: %w", err)
 	}
+	return nil
+}
+
+// CreateAdmin создаёт нового администратора по заданным полям, при наличии такого email выходит без ошибки
+func (s *Service) CreateAdmin(name, email, password string) error {
+	ctx := context.Background()
+	check, err := s.checkUserByEmail(ctx, cfg.Cfg.AdminEmail)
+	if check && err == nil {
+		return nil
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("userService.CreateAdmin: %w", err)
+	}
+
+	uid := uuid.New()
+	tokens, err := s.register(ctx, &uid, name, email, password, device{})
+	if err != nil {
+		return fmt.Errorf("userService.CreateAdmin: %w", err)
+	}
+	if err = s.setAdmin(ctx, uid); err != nil {
+		return fmt.Errorf("userService.CreateAdmin: %w", err)
+	}
+	slog.Info("create new user", slog.String("uid", uid.String()), slog.Any("tokens", tokens))
 	return nil
 }

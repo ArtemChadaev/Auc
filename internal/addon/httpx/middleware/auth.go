@@ -16,29 +16,34 @@ import (
 	"github.com/justinas/alice"
 )
 
+var (
+	errInvalidToken = apperr.NewAppErrorString("invalid token", -4)
+	errUserDeleted  = apperr.NewAppErrorString("user account is deleted", -4)
+)
+
 func authenticate(r *http.Request, vk *valkey.Client, db storage.DBTX) (uuid.UUID, string, error) {
 	auth := r.Header.Get("Authorization")
 	if auth == "" {
-		return uuid.Nil(), "", user.ErrInvalidToken
+		return uuid.Nil(), "", errInvalidToken
 	}
 	parts := strings.SplitN(auth, " ", 2)
 	if len(parts) != 2 || parts[0] != "Bearer" {
-		return uuid.Nil(), "", user.ErrInvalidToken
+		return uuid.Nil(), "", errInvalidToken
 	}
 	uid, role, err := user.VerifyAccessToken(parts[1])
 	if err != nil {
 		return uuid.Nil(), "", err
 	}
 
-	isDeleted, err := user.CheckUserDeleted(r.Context(), vk, db, uid)
+	isDeleted, err := user.IsUserDeleted(r.Context(), vk, db, uid)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
-			return uuid.Nil(), "", user.ErrInvalidToken
+			return uuid.Nil(), "", errInvalidToken
 		}
 		return uuid.Nil(), "", err
 	}
 	if isDeleted {
-		return uuid.Nil(), "", user.ErrUserDeleted
+		return uuid.Nil(), "", errUserDeleted
 	}
 
 	return uid, role, nil
@@ -49,7 +54,7 @@ func AuthAccessToken(vk *valkey.Client, db storage.DBTX) alice.Constructor {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			uid, role, err := authenticate(r, vk, db)
 			if err != nil {
-				if errors.Is(err, user.ErrInvalidToken) || errors.Is(err, user.ErrUserDeleted) {
+				if errors.Is(err, errInvalidToken) || errors.Is(err, errUserDeleted) {
 					httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 				} else {
 					apperr.Log(r.Context(), "AuthAccessToken", err)
@@ -70,7 +75,7 @@ func AuthAdmin(vk *valkey.Client, db storage.DBTX) alice.Constructor {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			uid, role, err := authenticate(r, vk, db)
 			if err != nil {
-				if errors.Is(err, user.ErrInvalidToken) || errors.Is(err, user.ErrUserDeleted) {
+				if errors.Is(err, errInvalidToken) || errors.Is(err, errUserDeleted) {
 					httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 				} else {
 					apperr.Log(r.Context(), "AuthAdmin", err)

@@ -161,7 +161,7 @@ func (r *Repo) createLedgerEntry(ctx context.Context, uid uuid.UUID, amount, bal
 	return nil
 }
 
-func (r *Repo) getLedgerEntries(ctx context.Context, uid uuid.UUID) ([]LedgerEntry, error) {
+func (r *Repo) getLedgerEntries(ctx context.Context, uid uuid.UUID) ([]ledgerEntry, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, user_id, amount, balance_after, type, lot_id, created_at
 		FROM ledger_entries
@@ -173,16 +173,16 @@ func (r *Repo) getLedgerEntries(ctx context.Context, uid uuid.UUID) ([]LedgerEnt
 	}
 	defer rows.Close()
 
-	var entries []LedgerEntry
+	var entries []ledgerEntry
 	for rows.Next() {
-		var entry LedgerEntry
+		var entry ledgerEntry
 		if err := rows.Scan(&entry.ID, &entry.UserID, &entry.Amount, &entry.BalanceAfter, &entry.Type, &entry.LotID, &entry.CreatedAt); err != nil {
 			return nil, fmt.Errorf("userRepo.getLedgerEntries.scan: %w", storage.ErrRepo(err))
 		}
 		entries = append(entries, entry)
 	}
 	if entries == nil {
-		entries = []LedgerEntry{}
+		entries = []ledgerEntry{}
 	}
 	return entries, nil
 }

@@ -12,7 +12,7 @@ import (
 	"time"
 	"uuid"
 
-	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimetype"
+	"github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
 	"github.com/ArtemChadaev/Auction/internal/addon/valkey"

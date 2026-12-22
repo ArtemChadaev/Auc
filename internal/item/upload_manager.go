@@ -97,7 +97,7 @@ func (s *Service) setStatus(ctx context.Context, key uuid.UUID, status string, e
 	return nil
 }
 
-func (s *Service) getUploadStatus(ctx context.Context, uid uuid.UUID, key uuid.UUID) (uploadStatus, error) {
+func (s *Service) getUploadStatus(ctx context.Context, key uuid.UUID) (uploadStatus, error) {
 	val, err := s.valkey.Raw().Get(ctx, "upload:status:"+key.String()).Result()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {

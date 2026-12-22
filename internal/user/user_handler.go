@@ -26,9 +26,9 @@ func NewHandler(service *Service) *Handler {
 	}
 }
 
-func getDevice(r *http.Request) Device {
+func getDevice(r *http.Request) device {
 	//TODO:
-	return Device{}
+	return device{}
 }
 
 type userReq struct {
@@ -55,7 +55,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 
 	tokens, err := h.service.authPassword(r.Context(), req.Email, req.Pass, getDevice(r))
 	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, apperr.NewAppErrorString("unauthorized", -4)) || errors.Is(err, ErrUserDeleted) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, apperr.NewAppErrorString("unauthorized", -4)) || errors.Is(err, errUserDeleted) {
 			slog.DebugContext(r.Context(), "login: invalid auth", slog.String("error", err.Error()))
 			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		} else {
@@ -65,15 +65,15 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := h.service.tokenResponds(r.Context(), tokens.RefreshToken)
+	session, err := h.service.tokenResponds(r.Context(), tokens.refreshToken)
 	if err != nil {
 		apperr.Log(r.Context(), "login.tokenResponds", err)
 		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
 		return
 	}
 	response := tokenResponds{
-		AccessToken:  tokens.AccessToken,
-		RefreshToken: tokens.RefreshToken,
+		AccessToken:  tokens.accessToken,
+		RefreshToken: tokens.refreshToken,
 		Session:      session,
 	}
 
@@ -128,15 +128,15 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	session, err := h.service.tokenResponds(r.Context(), tokens.RefreshToken)
+	session, err := h.service.tokenResponds(r.Context(), tokens.refreshToken)
 	if err != nil {
 		apperr.Log(r.Context(), "register.tokenResponds", err)
 		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
 		return
 	}
 	response := tokenResponds{
-		AccessToken:  tokens.AccessToken,
-		RefreshToken: tokens.RefreshToken,
+		AccessToken:  tokens.accessToken,
+		RefreshToken: tokens.refreshToken,
 		Session:      session,
 	}
 
@@ -156,7 +156,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-type refreshIdReq struct {
+type refreshIDReq struct {
 	ID []int64 `json:"refresh_id"`
 }
 
@@ -167,13 +167,13 @@ type refreshIdReq struct {
 // @Param Idempotency-Key header string false "Ключ идемпотентности"
 // @Accept json
 // @Produce json
-// @Param input body refreshIdReq true "ID сессий для завершения"
+// @Param input body refreshIDReq true "ID сессий для завершения"
 // @Success 200 {object} httpx.Response
 // @Failure 401 {object} httpx.Response "Не авторизован"
 // @Failure 500 {object} httpx.Response "Внутренняя ошибка сервера"
 // @Router /api/auth/logout [post]
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
-	req, err := httpx.DecodeJSON[refreshIdReq](w, r)
+	req, err := httpx.DecodeJSON[refreshIDReq](w, r)
 	if err != nil {
 		apperr.Log(r.Context(), "logout", err)
 		return
@@ -266,7 +266,7 @@ func (h *Handler) loginToken(w http.ResponseWriter, r *http.Request) {
 	}
 	tokens, err := h.service.authRefresh(r.Context(), cookie.Value)
 	if err != nil {
-		if errors.Is(err, ErrUserDeleted) || errors.Is(err, ErrSessionRevoked) {
+		if errors.Is(err, errUserDeleted) || errors.Is(err, errSessionRevoked) {
 			slog.DebugContext(r.Context(), "loginToken: user is deleted or session revoked", slog.String("error", err.Error()))
 			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		} else if errors.Is(err, storage.ErrNotFound) {
@@ -277,15 +277,15 @@ func (h *Handler) loginToken(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	session, err := h.service.tokenResponds(r.Context(), tokens.RefreshToken)
+	session, err := h.service.tokenResponds(r.Context(), tokens.refreshToken)
 	if err != nil {
 		apperr.Log(r.Context(), "loginToken.tokenResponds", err)
 		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
 		return
 	}
 	response := tokenResponds{
-		AccessToken:  tokens.AccessToken,
-		RefreshToken: tokens.RefreshToken,
+		AccessToken:  tokens.accessToken,
+		RefreshToken: tokens.refreshToken,
 		Session:      session,
 	}
 	cookie = &http.Cookie{
@@ -464,7 +464,7 @@ func (h *Handler) updateAvatar(w http.ResponseWriter, r *http.Request) {
 
 	s3ID, err := h.service.updateAvatar(r.Context(), uid, file)
 	if err != nil {
-		if errors.Is(err, ErrImageNotSquare) || errors.Is(err, ErrInvalidImage) {
+		if errors.Is(err, errInvalidImage) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}
@@ -508,7 +508,7 @@ func (h *Handler) freeCoin(w http.ResponseWriter, r *http.Request) {
 
 	user, err := h.service.claimFreeCoin(r.Context(), uid)
 	if err != nil {
-		if errors.Is(err, ErrFreeCoinLimitReached) {
+		if errors.Is(err, errFreeCoinLimitReached) {
 			httpx.WriteResponse(w, httpx.ErrRespFreeCoinLimit)
 			return
 		}
@@ -598,7 +598,7 @@ func (h *Handler) adminChangeBalance(w http.ResponseWriter, r *http.Request) {
 	newBalance, err := h.service.AdminChangeBalance(r.Context(), req.UserID, amount)
 	if err != nil {
 		apperr.Log(r.Context(), "userHandler.adminChangeBalance", err)
-		if errors.Is(err, ErrInsufficientBalance) || errors.Is(err, ErrInvalidAmount) {
+		if errors.Is(err, errInsufficientBalance) || errors.Is(err, errInvalidAmount) {
 			httpx.WriteResponse(w, httpx.Response{
 				Code:  http.StatusBadRequest,
 				Error: err.Error(),
@@ -649,7 +649,7 @@ func (h *Handler) adminTransferFunds(w http.ResponseWriter, r *http.Request) {
 	err = h.service.AdminTransferFunds(r.Context(), req.FromUserID, req.ToUserID, req.Amount)
 	if err != nil {
 		apperr.Log(r.Context(), "userHandler.adminTransferFunds", err)
-		if errors.Is(err, ErrInsufficientBalance) || errors.Is(err, ErrSameUser) || errors.Is(err, ErrInvalidAmount) {
+		if errors.Is(err, errInsufficientBalance) || errors.Is(err, errSameUser) || errors.Is(err, errInvalidAmount) {
 			httpx.WriteResponse(w, httpx.Response{
 				Code:  http.StatusBadRequest,
 				Error: err.Error(),
@@ -669,6 +669,7 @@ func (h *Handler) adminTransferFunds(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// RoutesUser основные эндпоинты для управления настройками пользователя им самим и администратором, получением акций
 func (h *Handler) RoutesUser(authChain alice.Chain, adminChain alice.Chain) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /me", authChain.ThenFunc(h.getUser))

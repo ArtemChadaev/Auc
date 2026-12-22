@@ -12,15 +12,9 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var ErrInvalidToken = apperr.NewAppErrorString("invalid token", -4)
-
-type Tokens struct {
-	AccessToken  string
-	RefreshToken string
-}
-
-func GenerateAccessToken(email string, uid uuid.UUID, role string) (string, error) {
-	return generateAccessToken(email, uid, role)
+type tokens struct {
+	accessToken  string
+	refreshToken string
 }
 
 func generateAccessToken(email string, uid uuid.UUID, role string) (string, error) {
@@ -46,7 +40,7 @@ func keyFunc() jwt.Keyfunc {
 	return func(_ *jwt.Token) (any, error) { return []byte(cfg.Cfg.JwtSecret), nil }
 }
 
-// VerifyAccessToken uuid, error
+// VerifyAccessToken проверяет на валидность и возвращает uid, роль пользователя и ошибку
 func VerifyAccessToken(accessToken string) (uuid.UUID, string, error) {
 	token, err := jwt.Parse(
 		accessToken,
@@ -54,15 +48,18 @@ func VerifyAccessToken(accessToken string) (uuid.UUID, string, error) {
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Name}),
 		jwt.WithExpirationRequired(),
 	)
+
+	errInvalidToken := apperr.NewAppErrorString("invalid token", -4)
+
 	if err != nil {
-		return uuid.Nil(), "", fmt.Errorf("user.VerifyAccessToken: %w", ErrInvalidToken)
+		return uuid.Nil(), "", fmt.Errorf("user.VerifyAccessToken: %v", errInvalidToken)
 	}
 	if !token.Valid {
-		return uuid.Nil(), "", fmt.Errorf("user.VerifyAccessToken: %w", ErrInvalidToken)
+		return uuid.Nil(), "", fmt.Errorf("user.VerifyAccessToken: %v", errInvalidToken)
 	}
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return uuid.Nil(), "", fmt.Errorf("user.VerifyAccessToken: %w", ErrInvalidToken)
+		return uuid.Nil(), "", fmt.Errorf("user.VerifyAccessToken: %v", errInvalidToken)
 	}
 	uid, err := uuid.Parse(claims["uuid"].(string))
 	if err != nil {
@@ -71,10 +68,10 @@ func VerifyAccessToken(accessToken string) (uuid.UUID, string, error) {
 	return uid, claims["role"].(string), nil
 }
 
-func createTokens(email string, uid uuid.UUID, role string) (Tokens, error) {
-	var tokens Tokens
+func createTokens(email string, uid uuid.UUID, role string) (tokens, error) {
+	var tokens tokens
 	var err error
-	tokens.AccessToken, err = generateAccessToken(email, uid, role)
+	tokens.accessToken, err = generateAccessToken(email, uid, role)
 	if err != nil {
 		return tokens, fmt.Errorf("user.createTokens: %w", err)
 	}
@@ -82,6 +79,6 @@ func createTokens(email string, uid uuid.UUID, role string) (Tokens, error) {
 	if _, err = rand.Read(rt); err != nil {
 		return tokens, fmt.Errorf("user.createTokens: %v", apperr.NewAppError(err, 4))
 	}
-	tokens.RefreshToken = hex.EncodeToString(rt)
+	tokens.refreshToken = hex.EncodeToString(rt)
 	return tokens, nil
 }

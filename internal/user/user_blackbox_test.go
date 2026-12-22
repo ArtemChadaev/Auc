@@ -141,7 +141,7 @@ func TestPassword_CreateAndCheck(t *testing.T) {
 // 2. Claim Free Coin:
 // - Increases balance by 1000
 // - Once per calendar day (UTC)
-// - Second call on same day returns ErrFreeCoinLimitReached
+// - Second call on same day returns errFreeCoinLimitReached
 func TestClaimFreeCoin_Success(t *testing.T) {
 	service, pool, valkeyClient := setupUserTest(t)
 	ctx := context.Background()
@@ -190,7 +190,7 @@ func TestClaimFreeCoin_DailyLimit(t *testing.T) {
 	if err == nil {
 		t.Fatal("second claimFreeCoin on same day succeeded, expected ErrFreeCoinLimitReached")
 	}
-	if !errors.Is(err, ErrFreeCoinLimitReached) {
+	if !errors.Is(err, errFreeCoinLimitReached) {
 		t.Errorf("expected error wrapping ErrFreeCoinLimitReached, got: %v", err)
 	}
 }
@@ -244,17 +244,17 @@ func TestRegister_And_AuthPassword(t *testing.T) {
 	email := fmt.Sprintf("reg_%s@example.com", strings.ReplaceAll(newUID.String(), "-", ""))
 	password := "StrongPass123!"
 	name := "Register Test"
-	dev := Device{OS: "macOS", Browser: "Chrome"}
+	dev := device{OS: "macOS", Browser: "Chrome"}
 
 	// 1. Register with explicit UID
 	tokens, err := service.register(ctx, &newUID, name, email, password, dev)
 	if err != nil {
 		t.Fatalf("register failed: %v", err)
 	}
-	if tokens.AccessToken == "" {
+	if tokens.accessToken == "" {
 		t.Errorf("expected non-empty AccessToken")
 	}
-	if tokens.RefreshToken == "" {
+	if tokens.refreshToken == "" {
 		t.Errorf("expected non-empty RefreshToken")
 	}
 
@@ -264,7 +264,7 @@ func TestRegister_And_AuthPassword(t *testing.T) {
 	if err != nil {
 		t.Fatalf("register with nil uid failed: %v", err)
 	}
-	if tokens2.AccessToken == "" || tokens2.RefreshToken == "" {
+	if tokens2.accessToken == "" || tokens2.refreshToken == "" {
 		t.Errorf("register with nil uid returned empty tokens")
 	}
 
@@ -273,7 +273,7 @@ func TestRegister_And_AuthPassword(t *testing.T) {
 	if err != nil {
 		t.Fatalf("authPassword failed with valid credentials: %v", err)
 	}
-	if authTokens.AccessToken == "" || authTokens.RefreshToken == "" {
+	if authTokens.accessToken == "" || authTokens.refreshToken == "" {
 		t.Errorf("authPassword returned empty tokens")
 	}
 
@@ -298,7 +298,7 @@ func TestAuthRefresh(t *testing.T) {
 	uid := uuid.New()
 	email := fmt.Sprintf("refresh_%s@example.com", strings.ReplaceAll(uid.String(), "-", ""))
 	password := "StrongPass123!"
-	dev := Device{OS: "macOS", Browser: "Chrome"}
+	dev := device{OS: "macOS", Browser: "Chrome"}
 
 	regTokens, err := service.register(ctx, &uid, "Refresh User", email, password, dev)
 	if err != nil {
@@ -306,11 +306,11 @@ func TestAuthRefresh(t *testing.T) {
 	}
 
 	// Refresh with valid refresh token
-	newTokens, err := service.authRefresh(ctx, regTokens.RefreshToken)
+	newTokens, err := service.authRefresh(ctx, regTokens.refreshToken)
 	if err != nil {
 		t.Fatalf("authRefresh failed with valid refresh token: %v", err)
 	}
-	if newTokens.AccessToken == "" || newTokens.RefreshToken == "" {
+	if newTokens.accessToken == "" || newTokens.refreshToken == "" {
 		t.Errorf("authRefresh returned empty tokens")
 	}
 
@@ -422,7 +422,7 @@ func TestAdminChangeBalance_DeductBelowHold(t *testing.T) {
 	_, err := service.AdminChangeBalance(ctx, uid, -150)
 	if err == nil {
 		t.Errorf("AdminChangeBalance(-150) succeeded, expected ErrInsufficientBalance")
-	} else if !errors.Is(err, ErrInsufficientBalance) {
+	} else if !errors.Is(err, errInsufficientBalance) {
 		t.Errorf("expected ErrInsufficientBalance, got: %v", err)
 	}
 }
@@ -436,7 +436,7 @@ func TestAdminChangeBalance_ZeroAmount(t *testing.T) {
 	_, err := service.AdminChangeBalance(ctx, uid, 0)
 	if err == nil {
 		t.Errorf("AdminChangeBalance(0) succeeded, expected ErrInvalidAmount")
-	} else if !errors.Is(err, ErrInvalidAmount) {
+	} else if !errors.Is(err, errInvalidAmount) {
 		t.Errorf("expected ErrInvalidAmount, got: %v", err)
 	}
 }
@@ -507,7 +507,7 @@ func TestAdminTransferFunds_InsufficientBalance(t *testing.T) {
 	err := service.AdminTransferFunds(ctx, userA, userB, 150)
 	if err == nil {
 		t.Errorf("AdminTransferFunds with insufficient balance succeeded, expected ErrInsufficientBalance")
-	} else if !errors.Is(err, ErrInsufficientBalance) {
+	} else if !errors.Is(err, errInsufficientBalance) {
 		t.Errorf("expected ErrInsufficientBalance, got: %v", err)
 	}
 }
@@ -521,7 +521,7 @@ func TestAdminTransferFunds_SameUser(t *testing.T) {
 	err := service.AdminTransferFunds(ctx, userA, userA, 100)
 	if err == nil {
 		t.Errorf("AdminTransferFunds to same user succeeded, expected ErrSameUser")
-	} else if !errors.Is(err, ErrSameUser) {
+	} else if !errors.Is(err, errSameUser) {
 		t.Errorf("expected ErrSameUser, got: %v", err)
 	}
 }
@@ -537,7 +537,7 @@ func TestAdminTransferFunds_InvalidAmount(t *testing.T) {
 	err := service.AdminTransferFunds(ctx, userA, userB, 0)
 	if err == nil {
 		t.Errorf("AdminTransferFunds(0) succeeded, expected ErrInvalidAmount")
-	} else if !errors.Is(err, ErrInvalidAmount) {
+	} else if !errors.Is(err, errInvalidAmount) {
 		t.Errorf("expected ErrInvalidAmount for amount=0, got: %v", err)
 	}
 
@@ -545,7 +545,7 @@ func TestAdminTransferFunds_InvalidAmount(t *testing.T) {
 	err = service.AdminTransferFunds(ctx, userA, userB, -50)
 	if err == nil {
 		t.Errorf("AdminTransferFunds(-50) succeeded, expected ErrInvalidAmount")
-	} else if !errors.Is(err, ErrInvalidAmount) {
+	} else if !errors.Is(err, errInvalidAmount) {
 		t.Errorf("expected ErrInvalidAmount for amount=-50, got: %v", err)
 	}
 }
@@ -624,14 +624,14 @@ func TestAuthPassword_DeletedUser(t *testing.T) {
 	uid := uuid.New()
 	email := fmt.Sprintf("auth_del_%s@example.com", strings.ReplaceAll(uid.String(), "-", ""))
 	password := "StrongPass123!"
-	dev := Device{OS: "macOS", Browser: "Chrome"}
+	dev := device{OS: "macOS", Browser: "Chrome"}
 
 	// Register user
 	tokens, err := service.register(ctx, &uid, "Deleted User Auth", email, password, dev)
 	if err != nil {
 		t.Fatalf("register failed: %v", err)
 	}
-	if tokens.AccessToken == "" {
+	if tokens.accessToken == "" {
 		t.Fatalf("expected non-empty access token")
 	}
 
@@ -640,7 +640,7 @@ func TestAuthPassword_DeletedUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("authPassword before deletion failed: %v", err)
 	}
-	if authTokens.AccessToken == "" {
+	if authTokens.accessToken == "" {
 		t.Fatalf("expected non-empty access token from authPassword")
 	}
 
@@ -655,7 +655,7 @@ func TestAuthPassword_DeletedUser(t *testing.T) {
 	if err == nil {
 		t.Fatalf("authPassword succeeded for deleted user, expected ErrUserDeleted")
 	}
-	if !errors.Is(err, ErrUserDeleted) {
+	if !errors.Is(err, errUserDeleted) {
 		t.Errorf("expected error wrapping ErrUserDeleted, got: %v", err)
 	}
 }
@@ -670,13 +670,13 @@ func TestAuthRefresh_DeletedUser(t *testing.T) {
 	uid := uuid.New()
 	email := fmt.Sprintf("ref_del_%s@example.com", strings.ReplaceAll(uid.String(), "-", ""))
 	password := "StrongPass123!"
-	dev := Device{OS: "macOS", Browser: "Chrome"}
+	dev := device{OS: "macOS", Browser: "Chrome"}
 
 	tokens, err := service.register(ctx, &uid, "Deleted User Refresh", email, password, dev)
 	if err != nil {
 		t.Fatalf("register failed: %v", err)
 	}
-	if tokens.RefreshToken == "" {
+	if tokens.refreshToken == "" {
 		t.Fatalf("expected non-empty refresh token")
 	}
 
@@ -687,11 +687,11 @@ func TestAuthRefresh_DeletedUser(t *testing.T) {
 	}
 
 	// Attempt authRefresh with the refresh token
-	_, err = service.authRefresh(ctx, tokens.RefreshToken)
+	_, err = service.authRefresh(ctx, tokens.refreshToken)
 	if err == nil {
 		t.Fatalf("authRefresh succeeded for deleted user, expected ErrUserDeleted")
 	}
-	if !errors.Is(err, ErrUserDeleted) {
+	if !errors.Is(err, errUserDeleted) {
 		t.Errorf("expected error wrapping ErrUserDeleted, got: %v", err)
 	}
 }
@@ -707,7 +707,7 @@ func TestRegister_ReusedEmailAfterDeletion(t *testing.T) {
 	email := fmt.Sprintf("reuse_%s@example.com", strings.ReplaceAll(uid1.String(), "-", ""))
 	pass1 := "Pass1!Strong"
 	pass2 := "Pass2!Strong"
-	dev := Device{OS: "macOS", Browser: "Chrome"}
+	dev := device{OS: "macOS", Browser: "Chrome"}
 
 	// User 1 registers with reuse_email and Pass1!
 	_, err := service.register(ctx, &uid1, "User One", email, pass1, dev)
@@ -733,7 +733,7 @@ func TestRegister_ReusedEmailAfterDeletion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("authPassword with Pass2! failed: %v", err)
 	}
-	if authTokens2.AccessToken == "" {
+	if authTokens2.accessToken == "" {
 		t.Errorf("expected non-empty access token for User 2")
 	}
 
@@ -817,7 +817,7 @@ func TestLogout_RevokesSpecificSessions(t *testing.T) {
 	uid := uuid.New()
 	email := fmt.Sprintf("logout_%s@example.com", strings.ReplaceAll(uid.String(), "-", ""))
 	password := "LogoutPass123!"
-	dev := Device{OS: "macOS", Browser: "Chrome"}
+	dev := device{OS: "macOS", Browser: "Chrome"}
 
 	tokens, err := service.register(ctx, &uid, "Logout User", email, password, dev)
 	if err != nil {
@@ -836,11 +836,11 @@ func TestLogout_RevokesSpecificSessions(t *testing.T) {
 	}
 
 	// Attempting service.authRefresh with that token must fail with ErrSessionRevoked
-	_, err = service.authRefresh(ctx, tokens.RefreshToken)
+	_, err = service.authRefresh(ctx, tokens.refreshToken)
 	if err == nil {
 		t.Fatalf("authRefresh succeeded for revoked session, expected ErrSessionRevoked")
 	}
-	if !errors.Is(err, ErrSessionRevoked) {
+	if !errors.Is(err, errSessionRevoked) {
 		t.Errorf("expected error wrapping ErrSessionRevoked, got: %v", err)
 	}
 }

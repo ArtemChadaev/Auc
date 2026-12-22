@@ -13,12 +13,12 @@ linters:
         - name: exported
   exclusions:
     rules:
-      # Не требовать комменты для всех конструкторов New*
       - linters:
           - revive
         text: "exported function New.* should have comment"
-
-      # Не требовать комменты для структур *Handler, *Repo, *Service
       - linters:
           - revive
         text: "exported type .*(Handler|Repo|Repository|Service) should have comment"
+      - linters:
+          - revive
+        text: "exported: exported method Repo.WithTx should have comment or be unexported"

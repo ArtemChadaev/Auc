@@ -107,7 +107,7 @@ func main() {
 
 	// user
 	userService := user.NewService(user.NewRepo(pool), pool, photosS3, vk)
-	if err = userService.CreateAdmin(); err != nil {
+	if err = userService.CreateAdmin("Admin", cfg.Cfg.AdminEmail, cfg.Cfg.AdminPassword); err != nil {
 		slog.Error("main.user", "error", err)
 		return
 	}

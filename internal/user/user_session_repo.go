@@ -12,7 +12,7 @@ import (
 )
 
 // TODO: везде писать uid а то непонятно уже что где, только uid->uuid
-func (r *Repo) newToken(ctx context.Context, uid uuid.UUID, refreshToken []byte, device Device) error {
+func (r *Repo) newToken(ctx context.Context, uid uuid.UUID, refreshToken []byte, device device) error {
 	_, err := r.db.Exec(ctx, "INSERT INTO user_sessions(user_id, refresh_token_hash, expires_at, device) values ($1, $2, $3, $4)", uid, refreshToken, time.Now().UTC().Add(time.Duration(cfg.Cfg.ExpiredRefreshToken)*time.Hour*24), device)
 	if err != nil {
 		return fmt.Errorf("userSessionRepo.newToken: %w", storage.ErrRepo(err))
@@ -20,54 +20,54 @@ func (r *Repo) newToken(ctx context.Context, uid uuid.UUID, refreshToken []byte,
 	return nil
 }
 
-func (r *Repo) findToken(ctx context.Context, refreshToken []byte) (Session, error) {
-	var session Session
+func (r *Repo) findToken(ctx context.Context, refreshToken []byte) (session, error) {
+	var s session
 
 	row, err := r.db.Query(ctx, "SELECT * FROM user_sessions WHERE refresh_token_hash = $1", refreshToken)
 	if err != nil {
-		return session, fmt.Errorf("userSessionRepo.findToken: %w", storage.ErrRepo(err))
+		return s, fmt.Errorf("userSessionRepo.findToken: %w", storage.ErrRepo(err))
 	}
-	session, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Session])
+	s, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[session])
 	if err != nil {
-		return session, fmt.Errorf("userSessionRepo.findToken: %w", storage.ErrRepo(err))
+		return s, fmt.Errorf("userSessionRepo.findToken: %w", storage.ErrRepo(err))
 	}
-	return session, nil
+	return s, nil
 }
 
-func (r *Repo) findCurrentToken(ctx context.Context, refreshToken []byte) (Session, error) {
-	var session Session
+func (r *Repo) findCurrentToken(ctx context.Context, refreshToken []byte) (session, error) {
+	var s session
 
 	row, err := r.db.Query(ctx, "SELECT * FROM user_sessions WHERE refresh_token_hash = $1 AND revoked_at IS NULL ", refreshToken)
 	if err != nil {
-		return session, fmt.Errorf("userSessionRepo.findCurrentToken: %w", storage.ErrRepo(err))
+		return s, fmt.Errorf("userSessionRepo.findCurrentToken: %w", storage.ErrRepo(err))
 	}
-	session, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Session])
+	s, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[session])
 	if err != nil {
-		return session, fmt.Errorf("userSessionRepo.findCurrentToken: %w", storage.ErrRepo(err))
+		return s, fmt.Errorf("userSessionRepo.findCurrentToken: %w", storage.ErrRepo(err))
 	}
-	return session, nil
+	return s, nil
 }
 
-func (r *Repo) findAllTokens(ctx context.Context, uid uuid.UUID) ([]Session, error) {
+func (r *Repo) findAllTokens(ctx context.Context, uid uuid.UUID) ([]session, error) {
 	rows, err := r.db.Query(ctx, "SELECT * FROM user_sessions WHERE user_id = $1", uid)
 	if err != nil {
 		return nil, fmt.Errorf("userSessionRepo.findAllTokens: %w", storage.ErrRepo(err))
 	}
-	var sessions []Session
-	sessions, err = pgx.CollectRows(rows, pgx.RowToStructByName[Session])
+	var sessions []session
+	sessions, err = pgx.CollectRows(rows, pgx.RowToStructByName[session])
 	if err != nil {
 		return nil, fmt.Errorf("userSessionRepo.findAllTokens: %w", storage.ErrRepo(err))
 	}
 	return sessions, nil
 }
 
-func (r *Repo) findAllCurrentTokens(ctx context.Context, uid uuid.UUID) ([]Session, error) {
+func (r *Repo) findAllCurrentTokens(ctx context.Context, uid uuid.UUID) ([]session, error) {
 	rows, err := r.db.Query(ctx, "SELECT * FROM user_sessions WHERE user_id = $1  AND revoked_at IS NULL ", uid)
 	if err != nil {
 		return nil, fmt.Errorf("userSessionRepo.findAllCurrentTokens: %w", storage.ErrRepo(err))
 	}
-	var sessions []Session
-	sessions, err = pgx.CollectRows(rows, pgx.RowToStructByName[Session])
+	var sessions []session
+	sessions, err = pgx.CollectRows(rows, pgx.RowToStructByName[session])
 	if err != nil {
 		return nil, fmt.Errorf("userSessionRepo.findAllCurrentTokens: %w", storage.ErrRepo(err))
 	}
@@ -93,8 +93,8 @@ func (r *Repo) deleteAllSessions(ctx context.Context, uid uuid.UUID) error {
 	return nil
 }
 
-func (r *Repo) updateToken(ctx context.Context, refreshToken []byte) (Session, error) {
-	var session Session
+func (r *Repo) updateToken(ctx context.Context, refreshToken []byte) (session, error) {
+	var s session
 	row, err := r.db.Query(ctx,
 		`UPDATE user_sessions 
 		SET expires_at = $1 
@@ -105,11 +105,11 @@ func (r *Repo) updateToken(ctx context.Context, refreshToken []byte) (Session, e
 		time.Now().UTC().Add(time.Duration(cfg.Cfg.ExpiredRefreshToken)*time.Hour*24),
 		refreshToken)
 	if err != nil {
-		return session, fmt.Errorf("userSessionRepo.updateToken: %w", storage.ErrRepo(err))
+		return s, fmt.Errorf("userSessionRepo.updateToken: %w", storage.ErrRepo(err))
 	}
-	session, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Session])
+	s, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[session])
 	if err != nil {
-		return session, fmt.Errorf("userSessionRepo.updateToken: %w", storage.ErrRepo(err))
+		return s, fmt.Errorf("userSessionRepo.updateToken: %w", storage.ErrRepo(err))
 	}
-	return session, nil
+	return s, nil
 }
