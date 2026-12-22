@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,9 +16,7 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx"
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx/middleware"
-	"github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
-	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
 	"github.com/ArtemChadaev/Auction/internal/user"
 	"github.com/justinas/alice"
 )
@@ -68,13 +65,6 @@ func (r *reqNewLot) check() error {
 	}
 	if r.StartedAt != nil && r.EndedAt != nil && !r.EndedAt.After(*r.StartedAt) {
 		return errors.New("ends_at must be after started_at")
-	}
-	if r.Description.Type != "" {
-		switch r.Description.Type {
-		case mimetype.Image, mimetype.Model3D, mimetype.Audio, mimetype.Video, mimetype.Document, mimetype.Archive:
-		default:
-			return errors.New("invalid description type")
-		}
 	}
 
 	// Принимаем только UUID в images, без PhotoURL
@@ -537,169 +527,12 @@ func (h *Handler) approved(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteResponse(w, httpx.Response{Code: http.StatusOK})
 }
 
-// uploadPhoto загружает фотографию для лота в хранилище photosS3.
-//
-// @Summary Загрузить фотографию для лота
-// @Description Загружает фотографию (JPEG, PNG, WebP до 5 МБ) в хранилище photosS3.
-// @Description Бакет photos является публичным для свободного скачивания клиентами напрямую по ID/UUID из S3 хранилища.
-// @Description В ответе возвращаются UUID фотографии, локальный API URL и прямой публичный URL в S3.
-// @Tags lot
-// @Security BearerAuth
-// @Accept multipart/form-data
-// @Produce json
-// @Param file formData file true "Файл изображения лота"
-// @Success 200 {object} httpx.Response{data=map[string]string} "Возвращает id (UUID), url (API прокси) и direct_url (прямая ссылка на S3)"
-// @Failure 400 {object} httpx.Response "Недопустимый формат или размер"
-// @Failure 401 {object} httpx.Response "Не авторизован"
-// @Failure 429 {object} httpx.Response "Превышен лимит загрузки фото (макс. 30 в час)"
-// @Failure 500 {object} httpx.Response "Внутренняя ошибка сервера"
-// @Router /api/lot/photo [post]
-func (h *Handler) uploadPhoto(w http.ResponseWriter, r *http.Request) {
-	uid, err := cfg.GetUID(r.Context())
-	if err != nil {
-		apperr.Log(r.Context(), "lotHandler.uploadPhoto.GetUID", err)
-		httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
-		return
-	}
-
-	ct := r.Header.Get("Content-Type")
-	if !strings.HasPrefix(ct, "multipart/form-data") {
-		httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
-		return
-	}
-
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			httpx.WriteResponse(w, httpx.ErrRespReqEntityTooLarge)
-			return
-		}
-		httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
-		return
-	}
-	defer func() {
-		_ = file.Close()
-	}()
-
-	photoURL, photoID, directURL, err := h.service.uploadPhoto(r.Context(), uid, file, header.Filename, header.Size)
-	if err != nil {
-		if errors.Is(err, errPhotoUploadLimitReached) {
-			httpx.WriteResponse(w, httpx.ErrRespPhotoUploadLimit)
-			return
-		}
-		if errors.Is(err, mimetype.ErrUnsupportedType) || errors.Is(err, mimetype.ErrInvalidExtension) ||
-			errors.Is(err, mimetype.ErrNotImage) || errors.Is(err, mimetype.ErrFileSizeExceeded) {
-			httpx.WriteResponse(w, httpx.Response{
-				Code:  http.StatusBadRequest,
-				Error: err.Error(),
-			})
-			return
-		}
-		apperr.Log(r.Context(), "lotHandler.uploadPhoto", err)
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
-		return
-	}
-
-	primaryURL := directURL
-	if primaryURL == "" {
-		primaryURL = photoURL
-	}
-
-	httpx.WriteResponse(w, httpx.Response{
-		Code: http.StatusOK,
-		Data: map[string]any{
-			"id":         photoID,
-			"uuid":       photoID,
-			"url":        primaryURL,
-			"direct_url": directURL,
-		},
-	})
-}
-
-// getPhotoPrefix возвращает префикс URL для получения фотографий по их UUID.
-//
-// @Summary Получить префикс URL для фотографий
-// @Description Возвращает базовый URL хранилища фотографий (photosS3 bucket URL или API prefix)
-// @Tags lot
-// @Produce json
-// @Success 200 {object} httpx.Response
-// @Router /api/lot/photo/prefix [get]
-func (h *Handler) getPhotoPrefix(w http.ResponseWriter, r *http.Request) {
-	prefix := h.service.GetPhotoPrefix()
-	httpx.WriteResponse(w, httpx.Response{
-		Code: http.StatusOK,
-		Data: map[string]string{
-			"prefix": prefix,
-		},
-	})
-}
-
-// getPhoto возвращает бинарное содержимое фотографии по ее ключу или ID либо перенаправляет на прямой S3 URL.
-//
-// @Summary Получить фотографию лота
-// @Description Возвращает файл изображения из хранилища photosS3, либо прямую ссылку в заголовке X-Direct-URL / Location.
-// @Description Клиенты могут скачивать фотографии лотов свободно напрямую из публичного бакета photosS3 по UUID без проксирования через бэкенд.
-// @Tags lot
-// @Produce image/jpeg
-// @Param id path string true "ID или ключ фотографии (UUID)"
-// @Success 200 {file} binary "Бинарное изображение"
-// @Failure 404 {object} httpx.Response "Фотография не найдена"
-// @Failure 500 {object} httpx.Response "Внутренняя ошибка сервера"
-// @Router /api/lot/photo/{id} [get]
-func (h *Handler) getPhoto(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if id == "" {
-		httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
-		return
-	}
-
-	key := strings.TrimPrefix(id, "/api/lot/photo/")
-	if idx := strings.LastIndex(key, "/"); idx != -1 {
-		key = key[idx+1:]
-	}
-	key = strings.TrimSpace(key)
-
-	if directURL := h.service.getDirectPhotoURL(key); directURL != "" {
-		http.Redirect(w, r, directURL, http.StatusMovedPermanently)
-		return
-	}
-
-	rc, contentType, directURL, err := h.service.getPhoto(r.Context(), id)
-	if err != nil {
-		if errors.Is(err, storageS3.ErrNotFound) {
-			httpx.WriteResponse(w, httpx.ErrRespNotFound)
-			return
-		}
-		apperr.Log(r.Context(), "lotHandler.getPhoto", err)
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
-		return
-	}
-	defer func() {
-		_ = rc.Close()
-	}()
-
-	if directURL != "" {
-		w.Header().Set("X-Direct-URL", directURL)
-	}
-
-	if contentType != "" {
-		w.Header().Set("Content-Type", contentType)
-	} else {
-		w.Header().Set("Content-Type", "image/jpeg")
-	}
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-
-	_, _ = io.Copy(w, rc)
-}
-
 // RouterLot api/lot/
 func (h *Handler) RouterLot(authChain alice.Chain, adminChain alice.Chain) http.Handler {
 	mux := http.NewServeMux()
 
 	listChain := alice.New(middleware.EndpointRateLimit(h.service.valkey, "list_lots", 120, 60))
 	getLotChain := alice.New(middleware.EndpointRateLimit(h.service.valkey, "get_lot", 120, 60))
-	getPhotoChain := alice.New(middleware.EndpointRateLimit(h.service.valkey, "get_photo", 240, 120))
-	photoUploadChain := authChain.Append(middleware.EndpointRateLimit(h.service.valkey, "upload_photo", 30, 0))
 
 	mux.Handle("GET /", listChain.ThenFunc(h.list))
 	mux.Handle("GET /{id}", getLotChain.ThenFunc(h.getByID))
@@ -713,14 +546,6 @@ func (h *Handler) RouterLot(authChain alice.Chain, adminChain alice.Chain) http.
 	mux.Handle("POST /{id}/approved", adminChain.ThenFunc(h.approved))
 	mux.Handle("POST /{id}/cancel", adminChain.ThenFunc(h.adminCancel))
 	mux.Handle("DELETE /{id}/admin", adminChain.ThenFunc(h.adminCancel))
-
-	photoPrefixChain := alice.New(middleware.EndpointRateLimit(h.service.valkey, "get_photo_prefix", 240, 120))
-
-	// Фотографии лота
-	mux.Handle("GET /photo/prefix", photoPrefixChain.ThenFunc(h.getPhotoPrefix))
-	mux.Handle("GET /photo-prefix", photoPrefixChain.ThenFunc(h.getPhotoPrefix))
-	mux.Handle("POST /photo", photoUploadChain.ThenFunc(h.uploadPhoto))
-	mux.Handle("GET /photo/{id}", getPhotoChain.ThenFunc(h.getPhoto))
 
 	return mux
 }

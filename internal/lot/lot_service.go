@@ -3,23 +3,18 @@ package lot
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 	"uuid"
 
-	"github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
 	"github.com/ArtemChadaev/Auction/internal/addon/valkey"
 	"github.com/ArtemChadaev/Auction/internal/user"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 )
 
 type Service struct {
@@ -299,115 +294,6 @@ func (s *Service) approve(ctx context.Context, id int64) error {
 		return fmt.Errorf("lotService.approve: %w", err)
 	}
 	return nil
-}
-
-func (s *Service) uploadPhoto(ctx context.Context, uid uuid.UUID, r io.Reader, filename string, size int64) (string, string, string, error) {
-	if size > mimetype.MaxPhotoSize {
-		return "", "", "", mimetype.ErrFileSizeExceeded
-	}
-
-	// Защита от спама и перегрузки: лимит на загрузку фотографий (не более 30 фото в час на пользователя)
-	if s.valkey != nil && s.valkey.Raw() != nil && uid != uuid.Nil() {
-		limitKey := fmt.Sprintf("ratelimit:photos:upload:%s", uid.String())
-		count, err := s.valkey.Raw().Incr(ctx, limitKey).Result()
-		if err == nil {
-			if count == 1 {
-				_ = s.valkey.Raw().Expire(ctx, limitKey, time.Hour).Err()
-			}
-			if count > 30 {
-				return "", "", "", errPhotoUploadLimitReached
-			}
-		}
-	}
-
-	fileBytes, err := io.ReadAll(io.LimitReader(r, mimetype.MaxPhotoSize+1))
-	if err != nil {
-		return "", "", "", fmt.Errorf("lotService.uploadPhoto: read file: %w", err)
-	}
-	if int64(len(fileBytes)) > mimetype.MaxPhotoSize {
-		return "", "", "", mimetype.ErrFileSizeExceeded
-	}
-
-	mtype, err := mimetype.ValidatePhoto(bytes.NewReader(fileBytes), filename, int64(len(fileBytes)))
-	if err != nil {
-		return "", "", "", fmt.Errorf("lotService.uploadPhoto.ValidatePhoto: %w", err)
-	}
-
-	// Хеш SHA-256 для дедупликации в таблице s3
-	sum := sha256.Sum256(fileBytes)
-	hash := hex.EncodeToString(sum[:])
-
-	// Регистрируем в таблице s3
-	s3ID, isInserted, err := s.repo.insertS3Hash(ctx, hash)
-	if err != nil {
-		return "", "", "", fmt.Errorf("lotService.uploadPhoto.insertS3Hash: %w", err)
-	}
-
-	// Если файла с таким хешем еще нет, загружаем в photosS3 чисто по UUID без префиксов
-	if isInserted && s.photosS3 != nil {
-		contentType := mtype.String()
-		if contentType == "" {
-			contentType = "image/jpeg"
-		}
-		if err = s.photosS3.Upload(ctx, s3ID.String(), bytes.NewReader(fileBytes), contentType); err != nil {
-			return "", "", "", fmt.Errorf("lotService.uploadPhoto.s3Upload: %w", err)
-		}
-	}
-
-	// Отслеживаем загруженную фотографию в Redis ZSet, пока она не прикреплена к лоту
-	if s.valkey != nil && s.valkey.Raw() != nil {
-		_ = s.valkey.Raw().ZAdd(ctx, "photos:unattached", redis.Z{
-			Score:  float64(time.Now().UTC().Unix()),
-			Member: s3ID.String(),
-		}).Err()
-	}
-
-	directURL := s.getDirectPhotoURL(s3ID.String())
-	photoURL := directURL
-	if photoURL == "" {
-		photoURL = "/api/lot/photo/" + s3ID.String()
-	}
-
-	return photoURL, s3ID.String(), directURL, nil
-}
-
-// GetPhotoPrefix возвращает базовый публичный префикс (URL) для получения фотографий по UUID.
-func (s *Service) GetPhotoPrefix() string {
-	return publicPhotosBucket
-}
-
-// getDirectPhotoURL формирует прямой публичный URL к объекту в S3 хранилище photosS3.
-func (s *Service) getDirectPhotoURL(key string) string {
-	if key == "" {
-		return ""
-	}
-	if u, ok := extractUUID(key); ok {
-		key = u
-	}
-	return fmt.Sprintf("%s/%s", publicPhotosBucket, key)
-}
-
-func (s *Service) getPhoto(ctx context.Context, idStr string) (io.ReadCloser, string, string, error) {
-	key := strings.TrimPrefix(idStr, "/api/lot/photo/")
-	if idx := strings.LastIndex(key, "/"); idx != -1 {
-		key = key[idx+1:]
-	}
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return nil, "", "", storageS3.ErrNotFound
-	}
-
-	directURL := s.getDirectPhotoURL(key)
-
-	if s.photosS3 == nil {
-		return nil, "", directURL, storageS3.ErrNotFound
-	}
-
-	rc, err := s.photosS3.Download(ctx, key)
-	if err != nil {
-		return nil, "", directURL, err
-	}
-	return rc, "", directURL, nil
 }
 
 func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount int) error {

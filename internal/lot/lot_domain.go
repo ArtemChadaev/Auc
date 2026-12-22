@@ -6,7 +6,6 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
-	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 )
 
 // publicPhotosBucket публичный базовый URL бакета photosS3.
@@ -54,14 +53,13 @@ type lot struct {
 }
 
 type description struct {
-	Type         mimetype.ItemType `json:"type,omitempty"`
-	Tags         *[25]string       `json:"tags,omitempty"`
-	PhotoURL     *[10]string       `json:"photo,omitempty"`
-	Images       *[10]string       `json:"images,omitempty"`
-	Text         *string           `json:"text,omitempty"`
-	ShortText    *string           `json:"short_text,omitempty"`
-	AutoActivate *bool             `json:"auto_activate,omitempty"`
-	DraftUI      *string           `json:"draft_ui,omitempty"`
+	Tags         *[25]string `json:"tags,omitempty"`
+	PhotoURL     *[10]string `json:"photo,omitempty"`
+	Images       *[10]string `json:"images,omitempty"`
+	Text         *string     `json:"text,omitempty"`
+	ShortText    *string     `json:"short_text,omitempty"`
+	AutoActivate *bool       `json:"auto_activate,omitempty"`
+	DraftUI      *string     `json:"draft_ui,omitempty"`
 }
 
 // extractUUID извлекает UUID из переданной строки:
@@ -112,104 +110,6 @@ func extractUUID(raw string) (string, bool) {
 
 	return "", false
 }
-
-// getImages возвращает список валидных идентификаторов (UUID) фотографий лота.
-func (d *description) getImages() []string {
-	if d.Images != nil {
-		var res []string
-		for _, img := range *d.Images {
-			if u, ok := extractUUID(img); ok {
-				res = append(res, u)
-			}
-		}
-		if len(res) > 0 {
-			return res
-		}
-	}
-	if d.PhotoURL != nil {
-		var res []string
-		for _, p := range *d.PhotoURL {
-			if u, ok := extractUUID(p); ok {
-				res = append(res, u)
-			}
-		}
-		return res
-	}
-	return nil
-}
-
-// marshalJSON сериализует description, автоматически добавляя публичный URL в PhotoURL для каждого UUID из Images.
-//func (d *description) marshalJSON() ([]byte, error) {
-//	type Alias description
-//
-//	images := d.getImages()
-//	var photos []string
-//	if len(images) > 0 {
-//		photos = make([]string, len(images))
-//		for i, u := range images {
-//			photos[i] = fmt.Sprintf("%s/%s", publicPhotosBucket, u)
-//		}
-//	}
-//
-//	return json.Marshal(&struct {
-//		*Alias
-//		Images   []string `json:"images,omitempty"`
-//		PhotoURL []string `json:"photo,omitempty"`
-//	}{
-//		Alias:    (*Alias)(d),
-//		Images:   images,
-//		PhotoURL: photos,
-//	})
-//}
-
-// unmarshalJSON десериализует description, принимая UUID только из images и игнорируя входящий photoURL.
-//func (d *description) unmarshalJSON(data []byte) error {
-//	type Alias description
-//	aux := &struct {
-//		*Alias
-//	}{
-//		Alias: (*Alias)(d),
-//	}
-//	if err := json.Unmarshal(data, aux); err != nil {
-//		return err
-//	}
-//
-//	// Извлекаем только валидные UUID из images (или photo для обратной совместимости)
-//	rawList := d.Images
-//	if rawList == nil {
-//		rawList = d.PhotoURL
-//	}
-//
-//	if rawList != nil {
-//		var cleanImages [10]string
-//		var cleanPhotos [10]string
-//		count := 0
-//		for _, raw := range *rawList {
-//			if strings.TrimSpace(raw) == "" {
-//				continue
-//			}
-//			if u, ok := extractUUID(raw); ok {
-//				if count < 10 {
-//					cleanImages[count] = u
-//					cleanPhotos[count] = fmt.Sprintf("%s/%s", publicPhotosBucket, u)
-//					count++
-//				}
-//			}
-//		}
-//		if count > 0 {
-//			d.Images = &cleanImages
-//			d.PhotoURL = &cleanPhotos
-//		} else {
-//			d.Images = nil
-//			d.PhotoURL = nil
-//		}
-//	} else {
-//		d.Images = nil
-//		d.PhotoURL = nil
-//	}
-//
-//	return nil
-//}
 
 type bid struct {
 	ID        int64     `db:"id" json:"-"`

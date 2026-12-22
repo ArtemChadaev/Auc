@@ -35,16 +35,7 @@ func authenticate(r *http.Request, vk *valkey.Client, db storage.DBTX) (uuid.UUI
 		return uuid.Nil(), "", err
 	}
 
-	isDeleted, err := user.IsUserDeleted(r.Context(), vk, db, uid)
-	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) {
-			return uuid.Nil(), "", errInvalidToken
-		}
-		return uuid.Nil(), "", err
-	}
-	if isDeleted {
-		return uuid.Nil(), "", errUserDeleted
-	}
+	//TODO: проверка что удалён ну и просто пересмотреть
 
 	return uid, role, nil
 }

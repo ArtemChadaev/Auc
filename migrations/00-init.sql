@@ -13,8 +13,8 @@ create table  users (
     email text not null constraint users_email_lower check (email = lower(email)),
     password_hash text not null,
     deleted_at timestamptz default null,
-    balance int not null default 0,
-    hold int not null default 0 constraint users_hold_positive check (hold >= 0),
+    balance bigint not null default 0,
+    hold bigint not null default 0 constraint users_hold_positive check (hold >= 0),
     created_at timestamptz not null default now(),
     role text not null default 'user' check (role in ('user', 'admin'))
     constraint users_balance_greater_hold check (balance >= hold)
@@ -40,8 +40,6 @@ create table items (
     creator_id uuid not null references users(id),
     owner_id uuid not null references users(id),
     s3_id uuid not null references s3(id),
-    type text not null constraint type_is check (type in ('image', '3d', 'audio', 'video', 'document', 'archive')),
-    metadata jsonb default '{}'::jsonb,
     created_at timestamptz not null default now()
 );
 
@@ -108,46 +106,9 @@ create table bids (
     id bigint generated always as identity primary key,
     lot_id bigint not null references lots(id),
     user_id uuid not null references users(id),
-    amount int not null constraint amount_greater_zero check (amount > 0),
+    amount bigint not null constraint amount_greater_zero check (amount > 0),
     created_at timestamptz not null default now(),
     unique (id, lot_id)
 );
-
-create table documents (
-    id bigint generated always as identity primary key,
-    name text not null,
-    version text not null default '1.0',
-    is_major bool not null default true,
-    text text not null,
-    published_at timestamptz not null default now(),
-    superseded_at timestamptz default null,
-    unique (name, version)
-);
-create unique index on documents (name) where superseded_at is null;
-
-CREATE TABLE user_consents (
-    document_id bigint not null references documents(id),
-    user_id     uuid not null references users(id),
-    created_at  timestamptz NOT NULL DEFAULT now(),
-
-    PRIMARY KEY (document_id, user_id)
-);
-
-create index ux_user_consents_user_id on user_consents (user_id);
-
-CREATE TABLE rate_limit_violations (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    identifier TEXT NOT NULL,
-    ip TEXT NOT NULL,
-    user_agent TEXT,
-    endpoint TEXT NOT NULL,
-    request_count INT NOT NULL,
-    limit_count INT NOT NULL,
-    violation_type TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_violations_identifier ON rate_limit_violations(identifier);
-CREATE INDEX idx_violations_created_at ON rate_limit_violations(created_at);
 
 commit;

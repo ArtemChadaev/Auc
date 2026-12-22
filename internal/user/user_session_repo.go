@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TODO: везде писать uid а то непонятно уже что где, только uid->uuid
 func (r *Repo) newToken(ctx context.Context, uid uuid.UUID, refreshToken []byte, device device) error {
 	_, err := r.db.Exec(ctx, "INSERT INTO user_sessions(user_id, refresh_token_hash, expires_at, device) values ($1, $2, $3, $4)", uid, refreshToken, time.Now().UTC().Add(time.Duration(cfg.Cfg.ExpiredRefreshToken)*time.Hour*24), device)
 	if err != nil {
