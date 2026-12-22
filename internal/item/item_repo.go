@@ -46,16 +46,6 @@ func (r *Repo) createItem(ctx context.Context, uid uuid.UUID, s3ID uuid.UUID, iT
 	return item, nil
 }
 
-func (r *Repo) getOwner(ctx context.Context, id int64) (uuid.UUID, error) {
-	var uid uuid.UUID
-	row := r.db.QueryRow(ctx, "SELECT owner_id FROM items WHERE id = $1", id)
-	err := row.Scan(&uid)
-	if err != nil {
-		return uid, fmt.Errorf("itemRepo.getOwner: %w", storage.ErrRepo(err))
-	}
-	return uid, nil
-}
-
 func (r *Repo) getOwnerForUpdate(ctx context.Context, id int64) (uuid.UUID, error) {
 	var uid uuid.UUID
 	row := r.db.QueryRow(ctx, "SELECT owner_id FROM items WHERE id = $1 FOR UPDATE", id)
@@ -106,14 +96,6 @@ func (r *Repo) getItemsByOwner(ctx context.Context, ownerID uuid.UUID) ([]Item, 
 		items = []Item{}
 	}
 	return items, nil
-}
-
-func (r *Repo) delete(ctx context.Context, id int64) error {
-	_, err := r.db.Exec(ctx, "DELETE FROM items WHERE id = $1", id)
-	if err != nil {
-		return fmt.Errorf("itemRepo.delete: %w", storage.ErrRepo(err))
-	}
-	return nil
 }
 
 // hasHash проверяет, существует ли уже данный хеш в таблице s3

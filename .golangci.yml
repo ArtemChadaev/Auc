@@ -4,8 +4,6 @@ linters:
   default: standard
   disable:
     - revive
-    - staticcheck
-    - unused
   settings:
     revive:
       rules:

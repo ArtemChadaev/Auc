@@ -8,8 +8,8 @@ type config struct {
 	Deploy bool   `env:"DEPLOY,required,notEmpty"`
 	Domain string `env:"DOMAIN" default:"test.com"`
 
-	DailyUploadLimit    int    `env:"DAILY_UPLOAD_LIMIT" envDefault:"1"`
-	DailyDownloadLimit  int    `env:"DAILY_DOWNLOAD_LIMIT" envDefault:"1"`
+	DailyUploadLimit   int `env:"DAILY_UPLOAD_LIMIT" envDefault:"1"`
+	DailyDownloadLimit int `env:"DAILY_DOWNLOAD_LIMIT" envDefault:"1"`
 
 	HostValkey     string `env:"HOST_VALKEY" envDefault:"localhost"`
 	PasswordValkey string `env:"PASSWORD_VALKEY"`

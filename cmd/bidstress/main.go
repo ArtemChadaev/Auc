@@ -119,7 +119,7 @@ func main() {
 	fmt.Printf("[+] All %d bidders logged in successfully!\n", len(users))
 	fmt.Println("[*] Launching concurrent bidding barrage from all 5-6 users simultaneously...")
 
-	var globalLastBid int64 = int64(startAmount)
+	var globalLastBid = int64(startAmount)
 	var allResults []bidResult
 	var resultsMutex sync.Mutex
 

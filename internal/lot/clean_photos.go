@@ -109,6 +109,7 @@ func (s *Service) cleanUnattachedPhotos(ctx context.Context) {
 	}
 
 	cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour).Unix()
+	//TODO: Когда буду изучать redis изучть valkey и разобратся получше
 	unattachedKeys, err := s.valkey.Raw().ZRangeByScore(ctx, "photos:unattached", &redis.ZRangeBy{
 		Min: "-inf",
 		Max: fmt.Sprintf("%d", cutoff),

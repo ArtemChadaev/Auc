@@ -63,7 +63,7 @@ func (r *reqNewLot) check() error {
 	if r.Status != Draft && r.Status != PendingReview {
 		return errors.New("invalid status: seller can only set status to 'draft' or 'pending_review'")
 	}
-	if !(r.StartedAt == nil && r.EndedAt == nil || r.StartedAt != nil && r.EndedAt != nil) {
+	if (r.StartedAt != nil || r.EndedAt != nil) && (r.StartedAt == nil || r.EndedAt == nil) {
 		return errors.New("invalid req body: started_at and ends_at must either both be set or both be omitted")
 	}
 	if r.StartedAt != nil && r.EndedAt != nil && !r.EndedAt.After(*r.StartedAt) {

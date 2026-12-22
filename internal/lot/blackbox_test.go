@@ -142,14 +142,15 @@ func createTestLot(t *testing.T, pool *pgxpool.Pool, sellerID uuid.UUID, itemID 
 	var finishedAt *time.Time
 	now := time.Now().Add(-1 * time.Hour)
 
-	if status == "active" {
+	switch status {
+	case "active":
 		startedAt = &now
 		if endsAt == nil {
 			offset := atomic.AddInt64(&lotEndsAtOffset, 1)
 			future := time.Now().Add(time.Duration(offset) * time.Hour)
 			endsAt = &future
 		}
-	} else if status == "finished" {
+	case "finished":
 		startedAt = &now
 		finishedAt = &now
 		past := time.Now().Add(-10 * time.Minute)
@@ -248,8 +249,9 @@ func TestBid_LotNotActiveOrNotFound(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 4. First bid on a lot:
-//    - Must be >= lot.StartAmount. If amount < lot.StartAmount, returns ErrAmountSmall.
-//    - If valid, sets bid, increases bidder's hold by amount. Bidder's balance unchanged.
+//   - Must be >= lot.StartAmount. If amount < lot.StartAmount, returns ErrAmountSmall.
+//   - If valid, sets bid, increases bidder's hold by amount. Bidder's balance unchanged.
+//
 // -----------------------------------------------------------------------------
 func TestBid_FirstBid(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -307,9 +309,10 @@ func TestBid_FirstBid(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 5. Subsequent bids:
-//    - If amount < lastBid.Amount + lot.MinStep, returns ErrAmountSmall.
-//    - If bidder is already the current leading bidder, returns ErrLider.
-//    - If valid, new bidder's hold increases by amount, previous leader's hold decreases by previousBid.Amount.
+//   - If amount < lastBid.Amount + lot.MinStep, returns ErrAmountSmall.
+//   - If bidder is already the current leading bidder, returns ErrLider.
+//   - If valid, new bidder's hold increases by amount, previous leader's hold decreases by previousBid.Amount.
+//
 // -----------------------------------------------------------------------------
 func TestBid_SubsequentBids(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -379,8 +382,9 @@ func TestBid_SubsequentBids(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 6. Balance & Hold checks:
-//    - Available balance is balance - hold.
-//    - If bidder tries to bid amount > balance - hold, returns ErrInsufficientBalance.
+//   - Available balance is balance - hold.
+//   - If bidder tries to bid amount > balance - hold, returns ErrInsufficientBalance.
+//
 // -----------------------------------------------------------------------------
 func TestBid_InsufficientBalance(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -412,11 +416,12 @@ func TestBid_InsufficientBalance(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// 7. Finishing lots:
-//    Expired active lot without any bids:
-//    - Transition lot to 'finished'
-//    - winner_id is NULL
-//    - finish_amount is NULL
+//  7. Finishing lots:
+//     Expired active lot without any bids:
+//     - Transition lot to 'finished'
+//     - winner_id is NULL
+//     - finish_amount is NULL
+//
 // -----------------------------------------------------------------------------
 func TestFinishLot_ExpiredNoBids(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -458,16 +463,18 @@ func TestFinishLot_ExpiredNoBids(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 7b. Finishing lots:
-//    Expired active lot with bids:
-//    - lot.status = 'finished', winner_id = highest bidder, finish_amount = highest bid amount
-//    - Winner's balance decreased by winning amount
-//    - Winner's hold decreased by winning amount
-//    - Seller's balance increased by winning amount
-//    - Item ownership (items.owner_id) transferred to winner
-//    - history_item created
-//    - Two ledger_entries created:
-//        winner: type "transfer_to_seller", negative amount (-winning)
-//        seller: type "payout_of_winnings", positive amount (+winning)
+//
+//	Expired active lot with bids:
+//	- lot.status = 'finished', winner_id = highest bidder, finish_amount = highest bid amount
+//	- Winner's balance decreased by winning amount
+//	- Winner's hold decreased by winning amount
+//	- Seller's balance increased by winning amount
+//	- Item ownership (items.owner_id) transferred to winner
+//	- history_item created
+//	- Two ledger_entries created:
+//	    winner: type "transfer_to_seller", negative amount (-winning)
+//	    seller: type "payout_of_winnings", positive amount (+winning)
+//
 // -----------------------------------------------------------------------------
 func TestFinishLot_ExpiredWithBids(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -609,9 +616,10 @@ func TestFinishLot_ExpiredWithBids(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 8. Lot moderation (checkLotText & moderateLot):
-//    - Title: min 3 runes, max 250 runes.
-//    - ShortText: max 500 runes. Text: max 10000 runes.
-//    - Prohibited keywords: "казино вулкан", "free money", "купить наркотики", "взлом аккаунтов"
+//   - Title: min 3 runes, max 250 runes.
+//   - ShortText: max 500 runes. Text: max 10000 runes.
+//   - Prohibited keywords: "казино вулкан", "free money", "купить наркотики", "взлом аккаунтов"
+//
 // -----------------------------------------------------------------------------
 func TestCheckLotText(t *testing.T) {
 	makeLot := func(title, shortText, text string) Lot {
@@ -724,8 +732,9 @@ func TestModerateLot(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 9. Lot Activation & Cancellation:
-//    - activateLot: lot must be 'approved', seller ID must match
-//    - cancelLot: seller can cancel lot
+//   - activateLot: lot must be 'approved', seller ID must match
+//   - cancelLot: seller can cancel lot
+//
 // -----------------------------------------------------------------------------
 func TestActivateLot(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -799,10 +808,11 @@ func TestCancelLot(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 10. UUID parsing (ExtractUUID)
-//     - Standard UUID string
-//     - 32-char hex
-//     - URL path like "https://.../uuid"
-//     - rejects invalid strings
+//   - Standard UUID string
+//   - 32-char hex
+//   - URL path like "https://.../uuid"
+//   - rejects invalid strings
+//
 // -----------------------------------------------------------------------------
 func TestExtractUUID(t *testing.T) {
 	tests := []struct {
@@ -875,9 +885,10 @@ func TestExtractUUID(t *testing.T) {
 // -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------
 // 11. Description JSON & Images:
-//     - UnmarshalJSON properly extracts images and converts to public URLs
-//     - GetImages returns slice of image identifiers
-//     - MarshalJSON properly serializes description
+//   - UnmarshalJSON properly extracts images and converts to public URLs
+//   - GetImages returns slice of image identifiers
+//   - MarshalJSON properly serializes description
+//
 // -----------------------------------------------------------------------------
 func TestDescription_JSON(t *testing.T) {
 	loadLotEnv()

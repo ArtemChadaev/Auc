@@ -121,22 +121,6 @@ func (r *Repo) activate(ctx context.Context, id int64, sellerID uuid.UUID, start
 	return lot, nil
 }
 
-func (r *Repo) updateAfterFinish(ctx context.Context, id int64, winnerID uuid.UUID, finishAmount int64) error {
-	res, err := r.db.Exec(ctx, `
-		UPDATE lots 
-		SET winner_id = $1, finish_amount = $2
-		WHERE id = $3`,
-		winnerID, finishAmount, id,
-	)
-	if err != nil {
-		return fmt.Errorf("lotRepo.updateAfterFinish: %w", storage.ErrRepo(err))
-	}
-	if res.RowsAffected() == 0 {
-		return fmt.Errorf("lotRepo.updateAfterFinish: %w", storage.ErrNotFound)
-	}
-	return nil
-}
-
 func (r *Repo) getById(ctx context.Context, id int64) (Lot, error) {
 	var lot Lot
 	row, err := r.db.Query(ctx, "SELECT * FROM lots WHERE id = $1", id)

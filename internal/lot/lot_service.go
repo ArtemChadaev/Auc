@@ -441,10 +441,8 @@ func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount in
 		return fmt.Errorf("lotService.bid: %w", ErrLider)
 	}
 
-	isFirst := false
-	if errors.Is(err, storage.ErrNotFound) {
-		isFirst = true
-	}
+	isFirst := errors.Is(err, storage.ErrNotFound)
+
 	var currentUser user.User
 	if isFirst {
 		if amount < lot.StartAmount {

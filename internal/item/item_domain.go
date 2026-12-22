@@ -9,6 +9,7 @@ import (
 	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 )
 
+/*
 // Каноничное расширение от mtype.Extension() -> разрешенные синонимы
 var extensionAliases = map[string][]string{
 	// Images
@@ -36,6 +37,7 @@ var extensionAliases = map[string][]string{
 	".gz":   {".tgz", ".prproj"},
 	".step": {".stp"},
 }
+*/
 
 type Item struct {
 	ID        int64             `db:"id" json:"id"`

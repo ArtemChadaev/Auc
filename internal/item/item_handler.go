@@ -33,11 +33,6 @@ type uploadURLReq struct {
 	Filename  string `json:"filename"`
 }
 
-type uploadURLResp struct {
-	URL string    `json:"url"`
-	Key uuid.UUID `json:"key"`
-}
-
 // getUploadURL генерирует Presigned PUT URL для прямой загрузки файла клиентом в S3.
 //
 // @Summary Получить URL для загрузки файла
@@ -172,11 +167,6 @@ func (h *Handler) cancelUpload(w http.ResponseWriter, r *http.Request) {
 
 type confirmUploadReq struct {
 	Key uuid.UUID `json:"key"`
-}
-
-type confirmUploadResp struct {
-	Status  string `json:"status"`
-	Message string `json:"message"`
 }
 
 // confirmUpload вызывается после успешной заливки файла в S3 для мгновенной проверки «капли» и старта фонового парсинга.

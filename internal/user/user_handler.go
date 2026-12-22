@@ -408,10 +408,6 @@ func (h *Handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteResponse(w, httpx.Response{Code: http.StatusOK})
 }
 
-type avatarResp struct {
-	Image uuid.UUID `json:"image"`
-}
-
 // updateAvatar обновляет или устанавливает аватар пользователя.
 //
 // @Summary Обновить аватар пользователя

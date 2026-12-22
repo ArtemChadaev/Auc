@@ -40,18 +40,6 @@ type bidResponse struct {
 	Error string `json:"error,omitempty"`
 }
 
-type lotInfo struct {
-	ID          int64  `json:"id"`
-	StartAmount int    `json:"start_amount"`
-	MinStep     int    `json:"min_step"`
-	Status      string `json:"status"`
-}
-
-type apiResponse struct {
-	Code int             `json:"code"`
-	Data json.RawMessage `json:"data"`
-}
-
 func getHost() string {
 	host := os.Getenv("HOST")
 	if host == "" {
@@ -196,7 +184,7 @@ func TestBidConcurrencyRace(t *testing.T) {
 	t.Logf(">>> Lot Settings: StartAmount=%d, MinStep=%d", startAmount, minStep)
 
 	// 4. Start concurrent high-frequency bidding race
-	var globalLastBid int64 = int64(startAmount)
+	var globalLastBid = int64(startAmount)
 	var allResults []bidResult
 	var resultsMutex sync.Mutex
 
@@ -358,9 +346,10 @@ func TestBidConcurrencyRace(t *testing.T) {
 	status200Count := 0
 	status400Count := 0
 	for _, res := range allResults {
-		if res.Status == http.StatusOK {
+		switch res.Status {
+		case http.StatusOK:
 			status200Count++
-		} else if res.Status == http.StatusBadRequest {
+		case http.StatusBadRequest:
 			status400Count++
 		}
 	}
