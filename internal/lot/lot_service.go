@@ -33,7 +33,7 @@ func NewService(repo *Repo, pool *pgxpool.Pool, photosS3 *storageS3.Client, valk
 	return &Service{repo: repo, pool: pool, photosS3: photosS3, valkey: valkey}
 }
 
-func (s *Service) list(ctx context.Context) ([]Lot, error) {
+func (s *Service) list(ctx context.Context) ([]lot, error) {
 	lots, err := s.repo.list(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("lotService.list: %w", err)
@@ -41,18 +41,18 @@ func (s *Service) list(ctx context.Context) ([]Lot, error) {
 	return lots, nil
 }
 
-func (s *Service) getByID(ctx context.Context, id int64) (Lot, error) {
+func (s *Service) getByID(ctx context.Context, id int64) (lot, error) {
 	if id <= 0 {
-		return Lot{}, fmt.Errorf("lotService.getByID: %w", ErrInvalidID)
+		return lot{}, fmt.Errorf("lotService.getByID: %w", errInvalidID)
 	}
-	lot, err := s.repo.getById(ctx, id)
+	l, err := s.repo.getByID(ctx, id)
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotService.getByID: %w", err)
+		return lot{}, fmt.Errorf("lotService.getByID: %w", err)
 	}
-	return lot, nil
+	return l, nil
 }
 
-func (s *Service) getMyLots(ctx context.Context, sellerID uuid.UUID) ([]Lot, error) {
+func (s *Service) getMyLots(ctx context.Context, sellerID uuid.UUID) ([]lot, error) {
 	lots, err := s.repo.getMy(ctx, sellerID)
 	if err != nil {
 		return nil, fmt.Errorf("lotService.getMyLots: %w", err)
@@ -60,11 +60,11 @@ func (s *Service) getMyLots(ctx context.Context, sellerID uuid.UUID) ([]Lot, err
 	return lots, nil
 }
 
-func sanitizePhotoUUIDs(desc *Description) {
+func sanitizePhotoUUIDs(desc *description) {
 	if desc == nil {
 		return
 	}
-	raw := desc.GetImages()
+	raw := desc.getImages()
 	if len(raw) == 0 {
 		desc.Images = nil
 		desc.PhotoURL = nil
@@ -74,10 +74,10 @@ func sanitizePhotoUUIDs(desc *Description) {
 	var arrPhotos [10]string
 	count := 0
 	for _, p := range raw {
-		if u, ok := ExtractUUID(p); ok {
+		if u, ok := extractUUID(p); ok {
 			if count < 10 {
 				arrImages[count] = u
-				arrPhotos[count] = fmt.Sprintf("%s/%s", PublicPhotosBucket, u)
+				arrPhotos[count] = fmt.Sprintf("%s/%s", publicPhotosBucket, u)
 				count++
 			}
 		}
@@ -91,11 +91,11 @@ func sanitizePhotoUUIDs(desc *Description) {
 	}
 }
 
-func (s *Service) markPhotosAttached(ctx context.Context, desc Description) {
+func (s *Service) markPhotosAttached(ctx context.Context, desc description) {
 	if s.valkey == nil || s.valkey.Raw() == nil {
 		return
 	}
-	photos := desc.GetImages()
+	photos := desc.getImages()
 	if len(photos) == 0 {
 		return
 	}
@@ -118,9 +118,9 @@ func (s *Service) markPhotosAttached(ctx context.Context, desc Description) {
 	}
 }
 
-func (s *Service) createLot(ctx context.Context, sellerID uuid.UUID, req reqNewLot) (Lot, error) {
+func (s *Service) createLot(ctx context.Context, sellerID uuid.UUID, req reqNewLot) (lot, error) {
 	sanitizePhotoUUIDs(&req.Description)
-	lot, err := s.repo.create(
+	l, err := s.repo.create(
 		ctx,
 		sellerID,
 		req.ItemID,
@@ -133,18 +133,18 @@ func (s *Service) createLot(ctx context.Context, sellerID uuid.UUID, req reqNewL
 		req.EndedAt,
 	)
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotService.createLot: %w", err)
+		return lot{}, fmt.Errorf("lotService.createLot: %w", err)
 	}
 	s.markPhotosAttached(ctx, req.Description)
-	return lot, nil
+	return l, nil
 }
 
-func (s *Service) updateLot(ctx context.Context, id int64, sellerID uuid.UUID, req reqNewLot) (Lot, error) {
+func (s *Service) updateLot(ctx context.Context, id int64, sellerID uuid.UUID, req reqNewLot) (lot, error) {
 	if id <= 0 {
-		return Lot{}, fmt.Errorf("lotService.updateLot: %w", ErrInvalidID)
+		return lot{}, fmt.Errorf("lotService.updateLot: %w", errInvalidID)
 	}
 	sanitizePhotoUUIDs(&req.Description)
-	lot, err := s.repo.updateFromSeller(
+	l, err := s.repo.updateFromSeller(
 		ctx,
 		id,
 		sellerID,
@@ -158,15 +158,15 @@ func (s *Service) updateLot(ctx context.Context, id int64, sellerID uuid.UUID, r
 		req.EndedAt,
 	)
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotService.updateLot: %w", err)
+		return lot{}, fmt.Errorf("lotService.updateLot: %w", err)
 	}
 	s.markPhotosAttached(ctx, req.Description)
-	return lot, nil
+	return l, nil
 }
 
 func (s *Service) cancelLot(ctx context.Context, id int64, sellerID uuid.UUID) error {
 	if id <= 0 {
-		return fmt.Errorf("lotService.cancelLot: %w", ErrInvalidID)
+		return fmt.Errorf("lotService.cancelLot: %w", errInvalidID)
 	}
 	if s.pool != nil {
 		tx, err := s.pool.Begin(ctx)
@@ -187,13 +187,13 @@ func (s *Service) cancelLot(ctx context.Context, id int64, sellerID uuid.UUID) e
 		}
 
 		if lot.SellerID != sellerID {
-			return ErrForbidden
+			return errForbidden
 		}
 
 		canCancel := false
-		if lot.Status == Draft || lot.Status == Approved {
+		if lot.Status == draft || lot.Status == approved {
 			canCancel = true
-		} else if lot.Status == Active && lot.StartedAt != nil && lot.StartedAt.After(time.Now().Add(time.Hour)) {
+		} else if lot.Status == active && lot.StartedAt != nil && lot.StartedAt.After(time.Now().Add(time.Hour)) {
 			canCancel = true
 		}
 
@@ -205,12 +205,12 @@ func (s *Service) cancelLot(ctx context.Context, id int64, sellerID uuid.UUID) e
 		if err != nil && !errors.Is(err, storage.ErrNotFound) && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("lotService.cancelLot: %w", err)
 		}
-		if err == nil && bid.UserId != uuid.Nil() && bid.Amount > 0 {
-			_, err = txRepo.getUserForUpdate(ctx, bid.UserId)
+		if err == nil && bid.UserID != uuid.Nil() && bid.Amount > 0 {
+			_, err = txRepo.getUserForUpdate(ctx, bid.UserID)
 			if err != nil {
 				return fmt.Errorf("lotService.cancelLot.getUserForUpdate: %w", err)
 			}
-			if err = txRepo.changeHold(ctx, bid.UserId, -bid.Amount); err != nil {
+			if err = txRepo.changeHold(ctx, bid.UserID, -bid.Amount); err != nil {
 				return fmt.Errorf("lotService.cancelLot.changeHold: %w", err)
 			}
 		}
@@ -231,9 +231,9 @@ func (s *Service) cancelLot(ctx context.Context, id int64, sellerID uuid.UUID) e
 	return nil
 }
 
-func (s *Service) AdminCancelLot(ctx context.Context, id int64) error {
+func (s *Service) adminCancelLot(ctx context.Context, id int64) error {
 	if id <= 0 {
-		return fmt.Errorf("lotService.AdminCancelLot: %w", ErrInvalidID)
+		return fmt.Errorf("lotService.AdminCancelLot: %w", errInvalidID)
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -252,7 +252,7 @@ func (s *Service) AdminCancelLot(ctx context.Context, id int64) error {
 		return fmt.Errorf("lotService.AdminCancelLot: %w", err)
 	}
 
-	if lot.Status == Finished || lot.Status == Cancelled {
+	if lot.Status == finished || lot.Status == cancelled {
 		return fmt.Errorf("lotService.AdminCancelLot: cannot cancel lot in status %s: %w", lot.Status, storage.ErrNotFound)
 	}
 
@@ -260,12 +260,12 @@ func (s *Service) AdminCancelLot(ctx context.Context, id int64) error {
 	if err != nil && !errors.Is(err, storage.ErrNotFound) && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("lotService.AdminCancelLot: %w", err)
 	}
-	if err == nil && bid.UserId != uuid.Nil() && bid.Amount > 0 {
-		_, err = txRepo.getUserForUpdate(ctx, bid.UserId)
+	if err == nil && bid.UserID != uuid.Nil() && bid.Amount > 0 {
+		_, err = txRepo.getUserForUpdate(ctx, bid.UserID)
 		if err != nil {
 			return fmt.Errorf("lotService.AdminCancelLot.getUserForUpdate: %w", err)
 		}
-		if err = txRepo.changeHold(ctx, bid.UserId, -bid.Amount); err != nil {
+		if err = txRepo.changeHold(ctx, bid.UserID, -bid.Amount); err != nil {
 			return fmt.Errorf("lotService.AdminCancelLot.changeHold: %w", err)
 		}
 	}
@@ -280,18 +280,18 @@ func (s *Service) AdminCancelLot(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Service) activateLot(ctx context.Context, id int64, sellerID uuid.UUID, startedAt, endedAt *time.Time) (Lot, error) {
+func (s *Service) activateLot(ctx context.Context, id int64, sellerID uuid.UUID, startedAt, endedAt *time.Time) (lot, error) {
 	if id <= 0 {
-		return Lot{}, fmt.Errorf("lotService.activateLot: %w", ErrInvalidID)
+		return lot{}, fmt.Errorf("lotService.activateLot: %w", errInvalidID)
 	}
 	if startedAt != nil && endedAt != nil && !endedAt.After(*startedAt) {
-		return Lot{}, fmt.Errorf("lotService.activateLot: %w", ErrInvalidReqBody)
+		return lot{}, fmt.Errorf("lotService.activateLot: %w", errInvalidReqBody)
 	}
-	lot, err := s.repo.activate(ctx, id, sellerID, startedAt, endedAt)
+	l, err := s.repo.activate(ctx, id, sellerID, startedAt, endedAt)
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotService.activateLot: %w", err)
+		return lot{}, fmt.Errorf("lotService.activateLot: %w", err)
 	}
-	return lot, nil
+	return l, nil
 }
 
 func (s *Service) approve(ctx context.Context, id int64) error {
@@ -315,7 +315,7 @@ func (s *Service) uploadPhoto(ctx context.Context, uid uuid.UUID, r io.Reader, f
 				_ = s.valkey.Raw().Expire(ctx, limitKey, time.Hour).Err()
 			}
 			if count > 30 {
-				return "", "", "", ErrPhotoUploadLimitReached
+				return "", "", "", errPhotoUploadLimitReached
 			}
 		}
 	}
@@ -373,7 +373,7 @@ func (s *Service) uploadPhoto(ctx context.Context, uid uuid.UUID, r io.Reader, f
 
 // GetPhotoPrefix возвращает базовый публичный префикс (URL) для получения фотографий по UUID.
 func (s *Service) GetPhotoPrefix() string {
-	return PublicPhotosBucket
+	return publicPhotosBucket
 }
 
 // getDirectPhotoURL формирует прямой публичный URL к объекту в S3 хранилище photosS3.
@@ -381,10 +381,10 @@ func (s *Service) getDirectPhotoURL(key string) string {
 	if key == "" {
 		return ""
 	}
-	if u, ok := ExtractUUID(key); ok {
+	if u, ok := extractUUID(key); ok {
 		key = u
 	}
-	return fmt.Sprintf("%s/%s", PublicPhotosBucket, key)
+	return fmt.Sprintf("%s/%s", publicPhotosBucket, key)
 }
 
 func (s *Service) getPhoto(ctx context.Context, idStr string) (io.ReadCloser, string, string, error) {
@@ -413,7 +413,7 @@ func (s *Service) getPhoto(ctx context.Context, idStr string) (io.ReadCloser, st
 func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount int) error {
 	// Первоначальная проверка и начало транзакции
 	if amount <= 0 {
-		return fmt.Errorf("lotService.bid: %w", ErrInvalidReqBody)
+		return fmt.Errorf("lotService.bid: %w", errInvalidReqBody)
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -425,20 +425,20 @@ func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount in
 	txRepo := s.repo.WithTx(tx)
 
 	// Получение лота с for update (Другие ставки на этот лот ждут завершения)
-	lot, err := txRepo.getByIdForUpdate(ctx, idLot)
+	lot, err := txRepo.getByIDForUpdate(ctx, idLot)
 	if err != nil {
 		return fmt.Errorf("lotService.bid: %w", err)
 	}
 	if lot.SellerID == uid {
-		return fmt.Errorf("lotService.bid: %w", ErrForbidden)
+		return fmt.Errorf("lotService.bid: %w", errForbidden)
 	}
 
 	bid, err := txRepo.getLastBid(ctx, idLot)
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return fmt.Errorf("lotService.bid: %w", err)
 	}
-	if err == nil && uid == bid.UserId {
-		return fmt.Errorf("lotService.bid: %w", ErrLider)
+	if err == nil && uid == bid.UserID {
+		return fmt.Errorf("lotService.bid: %w", errLieder)
 	}
 
 	isFirst := errors.Is(err, storage.ErrNotFound)
@@ -446,7 +446,7 @@ func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount in
 	var currentUser user.User
 	if isFirst {
 		if amount < lot.StartAmount {
-			return fmt.Errorf("lotService.bid: %w", ErrAmountSmall)
+			return fmt.Errorf("lotService.bid: %w", errAmountSmall)
 		}
 		currentUser, err = txRepo.getUserForUpdate(ctx, uid)
 		if err != nil {
@@ -455,9 +455,9 @@ func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount in
 	} else {
 		// У нас 2 пользователя чтобы не было deadlock всегда по порядку делаем select for update
 		if amount < bid.Amount+lot.MinStep {
-			return fmt.Errorf("lotService.bid: %w", ErrAmountSmall)
+			return fmt.Errorf("lotService.bid: %w", errAmountSmall)
 		}
-		firstUID, secondUID := uid, bid.UserId
+		firstUID, secondUID := uid, bid.UserID
 		if bytes.Compare(firstUID[:], secondUID[:]) > 0 {
 			firstUID, secondUID = secondUID, firstUID
 		}
@@ -483,7 +483,7 @@ func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount in
 	}
 
 	if amount > currentUser.Balance-currentUser.Hold {
-		return fmt.Errorf("lotService.bid: %w", ErrInsufficientBalance)
+		return fmt.Errorf("lotService.bid: %w", errInsufficientBalance)
 	}
 	if err = txRepo.createBid(ctx, idLot, currentUser.ID, amount); err != nil {
 		return fmt.Errorf("lotService.bid: %w", err)
@@ -493,7 +493,7 @@ func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount in
 	}
 
 	if !isFirst {
-		if err = txRepo.changeHold(ctx, bid.UserId, -bid.Amount); err != nil {
+		if err = txRepo.changeHold(ctx, bid.UserID, -bid.Amount); err != nil {
 			return fmt.Errorf("lotService.changeHold: %w", err)
 		}
 	}
@@ -505,7 +505,7 @@ func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount in
 	return nil
 }
 
-func (s *Service) getLotBids(ctx context.Context, idLot int64) ([]Bid, error) {
+func (s *Service) getLotBids(ctx context.Context, idLot int64) ([]bid, error) {
 	bids, err := s.repo.getLotBids(ctx, idLot)
 	if err != nil {
 		return nil, fmt.Errorf("lotService.getLotBids: %w", err)

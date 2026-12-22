@@ -115,7 +115,7 @@ var prohibitedKeywords = []string{
 	"порнография", "детское порно", "child abuse", "секс за деньги", "интим услуги",
 }
 
-func checkLotText(lot Lot) (string, bool) {
+func checkLotText(lot lot) (string, bool) {
 	trimmedTitle := strings.TrimSpace(lot.Title)
 	if len([]rune(trimmedTitle)) < 3 {
 		return "Название лота слишком короткое (минимум 3 символа)", false
@@ -176,8 +176,8 @@ func containsProhibited(text string) (string, bool) {
 	return "", false
 }
 
-func (s *Service) checkLotPhotos(ctx context.Context, lot Lot) (reason string, ok bool, isTransient bool) {
-	images := lot.Description.GetImages()
+func (s *Service) checkLotPhotos(ctx context.Context, lot lot) (reason string, ok bool, isTransient bool) {
+	images := lot.Description.getImages()
 	if len(images) == 0 {
 		return "", true, false
 	}

@@ -164,7 +164,7 @@ func (r *Repo) allFinish(ctx context.Context) ([]int64, error) {
 		      SELECT 1 FROM bids b 
 		      WHERE b.lot_id = l.id AND b.created_at > now() - INTERVAL '30 seconds'
 		  )
-		ORDER BY l.ends_at ASC`, Active)
+		ORDER BY l.ends_at`, active)
 	if err != nil {
 		return nil, fmt.Errorf("finish.allFinish: %w", storage.ErrRepo(err))
 	}
@@ -175,7 +175,7 @@ func (r *Repo) allFinish(ctx context.Context) ([]int64, error) {
 	return ids, nil
 }
 
-func (r *Repo) getLotForFinish(ctx context.Context, id int64) (Lot, error) {
+func (r *Repo) getLotForFinish(ctx context.Context, id int64) (lot, error) {
 	row, err := r.db.Query(ctx, `
 		SELECT l.id, l.seller_id, l.item_id, l.status, l.winner_id, l.start_amount, l.min_step, l.finish_amount, l.title, l.description, l.created_at, l.started_at, l.ends_at, l.finished_at 
 		FROM lots l 
@@ -185,15 +185,15 @@ func (r *Repo) getLotForFinish(ctx context.Context, id int64) (Lot, error) {
 		      SELECT 1 FROM bids b 
 		      WHERE b.lot_id = l.id AND b.created_at > now() - INTERVAL '30 seconds'
 		  )
-		FOR UPDATE SKIP LOCKED`, id, Active)
+		FOR UPDATE SKIP LOCKED`, id, active)
 	if err != nil {
-		return Lot{}, fmt.Errorf("finish.getLotForFinish: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("finish.getLotForFinish: %w", storage.ErrRepo(err))
 	}
-	lot, err := pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Lot])
+	l, err := pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[lot])
 	if err != nil {
-		return Lot{}, fmt.Errorf("finish.getLotForFinish: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("finish.getLotForFinish: %w", storage.ErrRepo(err))
 	}
-	return lot, nil
+	return l, nil
 }
 
 func (r *Repo) winner(ctx context.Context, idLot int64) (uuid.UUID, int, error) {
@@ -264,10 +264,10 @@ func (r *Repo) finish(ctx context.Context, id int64, winnerID uuid.UUID, finishA
 	var args []any
 	if winnerID == uuid.Nil() {
 		query = "UPDATE lots SET status = $1, winner_id = NULL, finish_amount = NULL, finished_at = now() WHERE id = $2 AND status = $3"
-		args = []any{Finished, id, Active}
+		args = []any{finished, id, active}
 	} else {
 		query = "UPDATE lots SET status = $1, winner_id = $2, finish_amount = $3, finished_at = now() WHERE id = $4 AND status = $5"
-		args = []any{Finished, winnerID, finishAmount, id, Active}
+		args = []any{finished, winnerID, finishAmount, id, active}
 	}
 	res, err := r.db.Exec(ctx, query, args...)
 	if err != nil {

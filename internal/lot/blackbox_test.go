@@ -134,7 +134,7 @@ func createTestItem(t *testing.T, pool *pgxpool.Pool, ownerID uuid.UUID) int64 {
 	return itemID
 }
 
-func createTestLot(t *testing.T, pool *pgxpool.Pool, sellerID uuid.UUID, itemID int64, status Status, startAmount, minStep int, endsAt *time.Time) int64 {
+func createTestLot(t *testing.T, pool *pgxpool.Pool, sellerID uuid.UUID, itemID int64, status status, startAmount, minStep int, endsAt *time.Time) int64 {
 	t.Helper()
 	ctx := context.Background()
 
@@ -170,7 +170,7 @@ func createTestLot(t *testing.T, pool *pgxpool.Pool, sellerID uuid.UUID, itemID 
 }
 
 // -----------------------------------------------------------------------------
-// 1. bid with amount <= 0 must return error wrapping ErrInvalidReqBody
+// 1. bid with amount <= 0 must return error wrapping errInvalidReqBody
 // -----------------------------------------------------------------------------
 func TestBid_AmountNonPositive(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -186,7 +186,7 @@ func TestBid_AmountNonPositive(t *testing.T) {
 	err := service.bid(ctx, lotID, bidderID, 0)
 	if err == nil {
 		t.Errorf("bid with amount=0 succeeded, expected ErrInvalidReqBody")
-	} else if !errors.Is(err, ErrInvalidReqBody) {
+	} else if !errors.Is(err, errInvalidReqBody) {
 		t.Errorf("bid with amount=0 returned %v, expected error wrapping ErrInvalidReqBody", err)
 	}
 
@@ -194,13 +194,13 @@ func TestBid_AmountNonPositive(t *testing.T) {
 	err = service.bid(ctx, lotID, bidderID, -50)
 	if err == nil {
 		t.Errorf("bid with amount=-50 succeeded, expected ErrInvalidReqBody")
-	} else if !errors.Is(err, ErrInvalidReqBody) {
+	} else if !errors.Is(err, errInvalidReqBody) {
 		t.Errorf("bid with amount=-50 returned %v, expected error wrapping ErrInvalidReqBody", err)
 	}
 }
 
 // -----------------------------------------------------------------------------
-// 2. bid by the seller on their own lot must return error wrapping ErrForbidden
+// 2. bid by the seller on their own lot must return error wrapping errForbidden
 // -----------------------------------------------------------------------------
 func TestBid_SellerCannotBidOnOwnLot(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -213,7 +213,7 @@ func TestBid_SellerCannotBidOnOwnLot(t *testing.T) {
 	err := service.bid(ctx, lotID, sellerID, 150)
 	if err == nil {
 		t.Errorf("seller bid on own lot succeeded, expected ErrForbidden")
-	} else if !errors.Is(err, ErrForbidden) {
+	} else if !errors.Is(err, errForbidden) {
 		t.Errorf("seller bid on own lot returned %v, expected error wrapping ErrForbidden", err)
 	}
 }
@@ -234,7 +234,7 @@ func TestBid_LotNotActiveOrNotFound(t *testing.T) {
 	}
 
 	// Lot in non-active statuses
-	nonActiveStatuses := []Status{"draft", "pending_review", "approved", "rejected", "finished", "cancelled"}
+	nonActiveStatuses := []status{"draft", "pending_review", "approved", "rejected", "finished", "cancelled"}
 	for _, status := range nonActiveStatuses {
 		sellerID := createTestUser(t, pool, 1000, 0)
 		itemID := createTestItem(t, pool, sellerID)
@@ -249,7 +249,7 @@ func TestBid_LotNotActiveOrNotFound(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 4. First bid on a lot:
-//   - Must be >= lot.StartAmount. If amount < lot.StartAmount, returns ErrAmountSmall.
+//   - Must be >= lot.StartAmount. If amount < lot.StartAmount, returns errAmountSmall.
 //   - If valid, sets bid, increases bidder's hold by amount. Bidder's balance unchanged.
 //
 // -----------------------------------------------------------------------------
@@ -269,7 +269,7 @@ func TestBid_FirstBid(t *testing.T) {
 	err := service.bid(ctx, lotID, bidderID, startAmount-1)
 	if err == nil {
 		t.Errorf("bid < startAmount succeeded, expected ErrAmountSmall")
-	} else if !errors.Is(err, ErrAmountSmall) {
+	} else if !errors.Is(err, errAmountSmall) {
 		t.Errorf("bid < startAmount returned %v, expected error wrapping ErrAmountSmall", err)
 	}
 
@@ -309,8 +309,8 @@ func TestBid_FirstBid(t *testing.T) {
 
 // -----------------------------------------------------------------------------
 // 5. Subsequent bids:
-//   - If amount < lastBid.Amount + lot.MinStep, returns ErrAmountSmall.
-//   - If bidder is already the current leading bidder, returns ErrLider.
+//   - If amount < lastBid.Amount + lot.MinStep, returns errAmountSmall.
+//   - If bidder is already the current leading bidder, returns errLieder.
 //   - If valid, new bidder's hold increases by amount, previous leader's hold decreases by previousBid.Amount.
 //
 // -----------------------------------------------------------------------------
@@ -339,8 +339,8 @@ func TestBid_SubsequentBids(t *testing.T) {
 	// Bidder 1 tries to bid again while being leader -> ErrLider / ErrLeader
 	err := service.bid(ctx, lotID, bidder1ID, 150)
 	if err == nil {
-		t.Errorf("leader re-bid succeeded, expected ErrLider")
-	} else if !errors.Is(err, ErrLider) && !errors.Is(err, ErrLeader) {
+		t.Errorf("leader re-bid succeeded, expected ErrLieder")
+	} else if !errors.Is(err, errLieder) {
 		t.Errorf("leader re-bid returned %v, expected error wrapping ErrLider/ErrLeader", err)
 	}
 
@@ -348,7 +348,7 @@ func TestBid_SubsequentBids(t *testing.T) {
 	err = service.bid(ctx, lotID, bidder2ID, 110)
 	if err == nil {
 		t.Errorf("bid < lastBid + minStep succeeded, expected ErrAmountSmall")
-	} else if !errors.Is(err, ErrAmountSmall) {
+	} else if !errors.Is(err, errAmountSmall) {
 		t.Errorf("bid < lastBid + minStep returned %v, expected error wrapping ErrAmountSmall", err)
 	}
 
@@ -383,7 +383,7 @@ func TestBid_SubsequentBids(t *testing.T) {
 // -----------------------------------------------------------------------------
 // 6. Balance & Hold checks:
 //   - Available balance is balance - hold.
-//   - If bidder tries to bid amount > balance - hold, returns ErrInsufficientBalance.
+//   - If bidder tries to bid amount > balance - hold, returns errInsufficientBalance.
 //
 // -----------------------------------------------------------------------------
 func TestBid_InsufficientBalance(t *testing.T) {
@@ -401,7 +401,7 @@ func TestBid_InsufficientBalance(t *testing.T) {
 	err := service.bid(ctx, lotID, bidderID, 160)
 	if err == nil {
 		t.Errorf("bid exceeding available balance succeeded, expected ErrInsufficientBalance")
-	} else if !errors.Is(err, ErrInsufficientBalance) {
+	} else if !errors.Is(err, errInsufficientBalance) {
 		t.Errorf("bid exceeding available balance returned %v, expected error wrapping ErrInsufficientBalance", err)
 	}
 
@@ -410,7 +410,7 @@ func TestBid_InsufficientBalance(t *testing.T) {
 	err = service.bid(ctx, lotID, bidder2ID, 100)
 	if err == nil {
 		t.Errorf("bid exceeding total balance succeeded, expected ErrInsufficientBalance")
-	} else if !errors.Is(err, ErrInsufficientBalance) {
+	} else if !errors.Is(err, errInsufficientBalance) {
 		t.Errorf("bid exceeding total balance returned %v, expected error wrapping ErrInsufficientBalance", err)
 	}
 }
@@ -567,7 +567,7 @@ func TestFinishLot_ExpiredWithBids(t *testing.T) {
 	}
 
 	// 6. Check two ledger_entries
-	rows, err := pool.Query(ctx, "SELECT user_id, amount, type FROM ledger_entries WHERE lot_id = $1 ORDER BY id ASC", lotID)
+	rows, err := pool.Query(ctx, "SELECT user_id, amount, type FROM ledger_entries WHERE lot_id = $1 ORDER BY id", lotID)
 	if err != nil {
 		t.Fatalf("failed to query ledger_entries: %v", err)
 	}
@@ -615,17 +615,17 @@ func TestFinishLot_ExpiredWithBids(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// 8. Lot moderation (checkLotText & moderateLot):
+// 8. lot moderation (checkLotText & moderateLot):
 //   - Title: min 3 runes, max 250 runes.
 //   - ShortText: max 500 runes. Text: max 10000 runes.
 //   - Prohibited keywords: "казино вулкан", "free money", "купить наркотики", "взлом аккаунтов"
 //
 // -----------------------------------------------------------------------------
 func TestCheckLotText(t *testing.T) {
-	makeLot := func(title, shortText, text string) Lot {
-		return Lot{
+	makeLot := func(title, shortText, text string) lot {
+		return lot{
 			Title: title,
-			Description: Description{
+			Description: description{
 				ShortText: &shortText,
 				Text:      &text,
 			},
@@ -731,7 +731,7 @@ func TestModerateLot(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// 9. Lot Activation & Cancellation:
+// 9. lot Activation & Cancellation:
 //   - activateLot: lot must be 'approved', seller ID must match
 //   - cancelLot: seller can cancel lot
 //
@@ -753,7 +753,7 @@ func TestActivateLot(t *testing.T) {
 	_, err := service.activateLot(ctx, draftLotID, sellerID, &now, &future)
 	if err == nil {
 		t.Errorf("activateLot on draft lot succeeded, expected ErrLotNotApproved")
-	} else if !errors.Is(err, ErrLotNotApproved) {
+	} else if !errors.Is(err, errLotNotApproved) {
 		t.Errorf("activateLot on draft lot returned %v, expected error wrapping ErrLotNotApproved", err)
 	}
 
@@ -807,7 +807,7 @@ func TestCancelLot(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// 10. UUID parsing (ExtractUUID)
+// 10. UUID parsing (extractUUID)
 //   - Standard UUID string
 //   - 32-char hex
 //   - URL path like "https://.../uuid"
@@ -864,7 +864,7 @@ func TestExtractUUID(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := ExtractUUID(tc.raw)
+			got, ok := extractUUID(tc.raw)
 			if ok != tc.wantOK {
 				t.Errorf("ExtractUUID(%q): ok = %v, wantOK = %v", tc.raw, ok, tc.wantOK)
 			}
@@ -881,10 +881,10 @@ func TestExtractUUID(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// 11. Description JSON & Images
+// 11. description JSON & Images
 // -----------------------------------------------------------------------------
 // -----------------------------------------------------------------------------
-// 11. Description JSON & Images:
+// 11. description JSON & Images:
 //   - UnmarshalJSON properly extracts images and converts to public URLs
 //   - GetImages returns slice of image identifiers
 //   - MarshalJSON properly serializes description
@@ -897,7 +897,7 @@ func TestDescription_JSON(t *testing.T) {
 	uuid2 := "550e8400-e29b-41d4-a716-446655440001"
 	rawJSON := fmt.Sprintf(`{"text":"Vintage Rolex","short_text":"Rolex 1968","images":[%q,%q]}`, uuid1, uuid2)
 
-	var desc Description
+	var desc description
 	if err := json.Unmarshal([]byte(rawJSON), &desc); err != nil {
 		t.Fatalf("UnmarshalJSON failed: %v", err)
 	}
@@ -911,7 +911,7 @@ func TestDescription_JSON(t *testing.T) {
 	}
 
 	// 2. Check GetImages()
-	images := desc.GetImages()
+	images := desc.getImages()
 	if len(images) != 2 {
 		t.Fatalf("expected 2 images from GetImages(), got %d: %v", len(images), images)
 	}
@@ -1042,7 +1042,7 @@ func TestActivateLot_SameEndsAtCollision(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// 15. AdminCancelLot: Active lot with bids
+// 15. AdminCancelLot: active lot with bids
 // -----------------------------------------------------------------------------
 func TestAdminCancelLot_ActiveWithBids(t *testing.T) {
 	service, pool, _ := setupLotTest(t)
@@ -1069,7 +1069,7 @@ func TestAdminCancelLot_ActiveWithBids(t *testing.T) {
 	}
 
 	// Admin calls AdminCancelLot
-	if err := service.AdminCancelLot(ctx, lotID); err != nil {
+	if err := service.adminCancelLot(ctx, lotID); err != nil {
 		t.Fatalf("AdminCancelLot failed: %v", err)
 	}
 
@@ -1103,13 +1103,13 @@ func TestAdminCancelLot_NonActiveStatuses(t *testing.T) {
 	ctx := context.Background()
 
 	// Admin can cancel lots in draft, pending_review, approved
-	cancellableStatuses := []Status{"draft", "pending_review", "approved"}
+	cancellableStatuses := []status{"draft", "pending_review", "approved"}
 	for _, status := range cancellableStatuses {
 		sellerID := createTestUser(t, pool, 1000, 0)
 		itemID := createTestItem(t, pool, sellerID)
 		lotID := createTestLot(t, pool, sellerID, itemID, status, 100, 10, nil)
 
-		if err := service.AdminCancelLot(ctx, lotID); err != nil {
+		if err := service.adminCancelLot(ctx, lotID); err != nil {
 			t.Errorf("AdminCancelLot failed for status %q: %v", status, err)
 		} else {
 			var dbStatus string
@@ -1121,13 +1121,13 @@ func TestAdminCancelLot_NonActiveStatuses(t *testing.T) {
 	}
 
 	// Admin CANNOT cancel lots in finished or already cancelled status (should return error)
-	nonCancellableStatuses := []Status{"finished", "cancelled"}
+	nonCancellableStatuses := []status{"finished", "cancelled"}
 	for _, status := range nonCancellableStatuses {
 		sellerID := createTestUser(t, pool, 1000, 0)
 		itemID := createTestItem(t, pool, sellerID)
 		lotID := createTestLot(t, pool, sellerID, itemID, status, 100, 10, nil)
 
-		if err := service.AdminCancelLot(ctx, lotID); err == nil {
+		if err := service.adminCancelLot(ctx, lotID); err == nil {
 			t.Errorf("AdminCancelLot succeeded for status %q, expected error", status)
 		} else {
 			t.Logf("AdminCancelLot correctly failed for status %q: %v", status, err)
@@ -1351,7 +1351,7 @@ func TestAdminCancelLot_DeletedBidder(t *testing.T) {
 	}
 
 	// Admin calls AdminCancelLot
-	err = service.AdminCancelLot(ctx, lotID)
+	err = service.adminCancelLot(ctx, lotID)
 	if err != nil {
 		t.Errorf("AdminCancelLot failed when bidder is soft-deleted: %v", err)
 	} else {
@@ -1533,9 +1533,9 @@ func TestCleanExpiredLotPhotos_CandidateLots(t *testing.T) {
 		t.Fatalf("failed to query lot description: %v", err)
 	}
 
-	var parsedDesc Description
+	var parsedDesc description
 	if err := json.Unmarshal(descRaw, &parsedDesc); err == nil {
-		images := parsedDesc.GetImages()
+		images := parsedDesc.getImages()
 		if len(images) > 0 {
 			t.Errorf("expected photos array to be empty / null, got %v", images)
 		}

@@ -28,14 +28,14 @@ func (r *Repo) create(
 	ctx context.Context,
 	sellerID uuid.UUID,
 	itemID int64,
-	status Status,
+	status status,
 	startAmount int64,
 	minStep int64,
 	title string,
-	description Description,
+	description description,
 	startedAt *time.Time,
 	endedAt *time.Time,
-) (Lot, error) {
+) (lot, error) {
 	rows, err := r.db.Query(ctx, `
 		INSERT INTO lots (seller_id, item_id, status, start_amount, min_step, title, description, started_at, ends_at) 
 		SELECT $1, id, $3, $4, $5, $6, $7, $8, $9
@@ -45,18 +45,18 @@ func (r *Repo) create(
 		sellerID, itemID, status, startAmount, minStep, title, description, startedAt, endedAt,
 	)
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotRepo.create: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("lotRepo.create: %w", storage.ErrRepo(err))
 	}
-	lot, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Lot])
+	l, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[lot])
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			if res, _ := r.db.Exec(ctx, "SELECT 1 FROM items WHERE id = $1 AND owner_id = $2", itemID, sellerID); res.RowsAffected() == 0 {
-				return Lot{}, fmt.Errorf("lotRepo.create: %w", storage.ErrForbidden)
+				return lot{}, fmt.Errorf("lotRepo.create: %w", storage.ErrForbidden)
 			}
 		}
-		return Lot{}, fmt.Errorf("lotRepo.create: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("lotRepo.create: %w", storage.ErrRepo(err))
 	}
-	return lot, nil
+	return l, nil
 }
 
 func (r *Repo) updateFromSeller(
@@ -64,14 +64,14 @@ func (r *Repo) updateFromSeller(
 	id int64,
 	sellerID uuid.UUID,
 	itemID int64,
-	status Status,
+	status status,
 	startAmount int64,
 	minStep int64,
 	title string,
-	description Description,
+	description description,
 	startedAt *time.Time,
 	endedAt *time.Time,
-) (Lot, error) {
+) (lot, error) {
 	rows, err := r.db.Query(ctx, `
 		UPDATE lots 
 		SET item_id = i.id, status = $4, start_amount = $5, min_step = $6, title = $7, description = $8, started_at = $9, ends_at = $10
@@ -81,16 +81,16 @@ func (r *Repo) updateFromSeller(
 		id, sellerID, itemID, status, startAmount, minStep, title, description, startedAt, endedAt,
 	)
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotRepo.updateFromSeller: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("lotRepo.updateFromSeller: %w", storage.ErrRepo(err))
 	}
-	lot, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Lot])
+	l, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[lot])
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotRepo.updateFromSeller: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("lotRepo.updateFromSeller: %w", storage.ErrRepo(err))
 	}
-	return lot, nil
+	return l, nil
 }
 
-func (r *Repo) activate(ctx context.Context, id int64, sellerID uuid.UUID, startedAt, endedAt *time.Time) (Lot, error) {
+func (r *Repo) activate(ctx context.Context, id int64, sellerID uuid.UUID, startedAt, endedAt *time.Time) (lot, error) {
 	rows, err := r.db.Query(ctx, `
 		UPDATE lots 
 		SET status = $1,
@@ -98,79 +98,79 @@ func (r *Repo) activate(ctx context.Context, id int64, sellerID uuid.UUID, start
 		    ends_at = COALESCE($5, ends_at)
 		WHERE id = $2 AND seller_id = $3 AND status = $6
 		RETURNING *`,
-		Active, id, sellerID, startedAt, endedAt, Approved,
+		active, id, sellerID, startedAt, endedAt, approved,
 	)
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotRepo.activate: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("lotRepo.activate: %w", storage.ErrRepo(err))
 	}
-	lot, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[Lot])
+	l, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[lot])
 	if err != nil {
-		var currentStatus Status
+		var currentStatus status
 		var currentSeller uuid.UUID
 		checkErr := r.db.QueryRow(ctx, "SELECT status, seller_id FROM lots WHERE id = $1", id).Scan(&currentStatus, &currentSeller)
 		if checkErr == nil {
 			if currentSeller != sellerID {
-				return Lot{}, fmt.Errorf("lotRepo.activate: %w", ErrForbidden)
+				return lot{}, fmt.Errorf("lotRepo.activate: %w", errForbidden)
 			}
-			if currentStatus != Approved {
-				return Lot{}, fmt.Errorf("lotRepo.activate: %w", ErrLotNotApproved)
+			if currentStatus != approved {
+				return lot{}, fmt.Errorf("lotRepo.activate: %w", errLotNotApproved)
 			}
 		}
-		return Lot{}, fmt.Errorf("lotRepo.activate: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("lotRepo.activate: %w", storage.ErrRepo(err))
 	}
-	return lot, nil
+	return l, nil
 }
 
-func (r *Repo) getById(ctx context.Context, id int64) (Lot, error) {
-	var lot Lot
+func (r *Repo) getByID(ctx context.Context, id int64) (lot, error) {
+	var l lot
 	row, err := r.db.Query(ctx, "SELECT * FROM lots WHERE id = $1", id)
 	if err != nil {
-		return lot, fmt.Errorf("lotRepo.getById: %w", storage.ErrRepo(err))
+		return l, fmt.Errorf("lotRepo.getById: %w", storage.ErrRepo(err))
 	}
-	lot, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Lot])
+	l, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[lot])
 	if err != nil {
-		return lot, fmt.Errorf("lotRepo.getById: %w", storage.ErrRepo(err))
+		return l, fmt.Errorf("lotRepo.getById: %w", storage.ErrRepo(err))
 	}
-	return lot, nil
+	return l, nil
 }
 
-func (r *Repo) getMy(ctx context.Context, sellerID uuid.UUID) ([]Lot, error) {
+func (r *Repo) getMy(ctx context.Context, sellerID uuid.UUID) ([]lot, error) {
 	rows, err := r.db.Query(ctx, "SELECT * FROM lots WHERE seller_id = $1 ORDER BY id DESC", sellerID)
 	if err != nil {
 		return nil, fmt.Errorf("lotRepo.getMy: %w", storage.ErrRepo(err))
 	}
-	lots, err := pgx.CollectRows(rows, pgx.RowToStructByName[Lot])
+	lots, err := pgx.CollectRows(rows, pgx.RowToStructByName[lot])
 	if err != nil {
 		return nil, fmt.Errorf("lotRepo.getMy: %w", storage.ErrRepo(err))
 	}
 	if lots == nil {
-		lots = []Lot{}
+		lots = []lot{}
 	}
 	return lots, nil
 }
 
-func (r *Repo) list(ctx context.Context) ([]Lot, error) {
-	rows, err := r.db.Query(ctx, "SELECT * FROM lots WHERE status IN ($1, $2) ORDER BY id DESC", Active, Finished)
+func (r *Repo) list(ctx context.Context) ([]lot, error) {
+	rows, err := r.db.Query(ctx, "SELECT * FROM lots WHERE status IN ($1, $2) ORDER BY id DESC", active, finished)
 	if err != nil {
 		return nil, fmt.Errorf("lotRepo.list: %w", storage.ErrRepo(err))
 	}
-	lots, err := pgx.CollectRows(rows, pgx.RowToStructByName[Lot])
+	lots, err := pgx.CollectRows(rows, pgx.RowToStructByName[lot])
 	if err != nil {
 		return nil, fmt.Errorf("lotRepo.list: %w", storage.ErrRepo(err))
 	}
 	if lots == nil {
-		lots = []Lot{}
+		lots = []lot{}
 	}
 	return lots, nil
 }
 
-func (r *Repo) cancel(ctx context.Context, id int64, sellerId uuid.UUID) error {
+func (r *Repo) cancel(ctx context.Context, id int64, sellerID uuid.UUID) error {
 	res, err := r.db.Exec(ctx, `
 		UPDATE lots 
 		SET status = $1 
 		WHERE id = $2 AND seller_id = $3 
 		  AND (status IN ($4, $5) OR (status = $6 AND started_at > now() + INTERVAL '1 hour'))`,
-		Cancelled, id, sellerId, Draft, Approved, Active,
+		cancelled, id, sellerID, draft, approved, active,
 	)
 	if err != nil {
 		return fmt.Errorf("lotRepo.cancel: %w", storage.ErrRepo(err))
@@ -181,25 +181,25 @@ func (r *Repo) cancel(ctx context.Context, id int64, sellerId uuid.UUID) error {
 	return nil
 }
 
-func (r *Repo) getLotForCancel(ctx context.Context, id int64) (Lot, error) {
-	var lot Lot
+func (r *Repo) getLotForCancel(ctx context.Context, id int64) (lot, error) {
+	var l lot
 	row, err := r.db.Query(ctx, `
 		SELECT id, seller_id, item_id, status, winner_id, start_amount, min_step, finish_amount, title, description, created_at, started_at, ends_at, finished_at 
 		FROM lots 
 		WHERE id = $1 
 		FOR UPDATE`, id)
 	if err != nil {
-		return lot, fmt.Errorf("lotRepo.getLotForCancel: %w", storage.ErrRepo(err))
+		return l, fmt.Errorf("lotRepo.getLotForCancel: %w", storage.ErrRepo(err))
 	}
-	lot, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Lot])
+	l, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[lot])
 	if err != nil {
-		return lot, fmt.Errorf("lotRepo.getLotForCancel: %w", storage.ErrRepo(err))
+		return l, fmt.Errorf("lotRepo.getLotForCancel: %w", storage.ErrRepo(err))
 	}
-	return lot, nil
+	return l, nil
 }
 
 func (r *Repo) setStatusCancelled(ctx context.Context, id int64) error {
-	res, err := r.db.Exec(ctx, "UPDATE lots SET status = $1 WHERE id = $2", Cancelled, id)
+	res, err := r.db.Exec(ctx, "UPDATE lots SET status = $1 WHERE id = $2", cancelled, id)
 	if err != nil {
 		return fmt.Errorf("lotRepo.setStatusCancelled: %w", storage.ErrRepo(err))
 	}
@@ -209,8 +209,8 @@ func (r *Repo) setStatusCancelled(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (r *Repo) getByIdForUpdate(ctx context.Context, id int64) (Lot, error) {
-	var lot Lot
+func (r *Repo) getByIDForUpdate(ctx context.Context, id int64) (lot, error) {
+	var l lot
 	row, err := r.db.Query(ctx, `
 		SELECT l.id, l.seller_id, l.item_id, l.status, l.winner_id, l.start_amount, l.min_step, l.finish_amount, l.title, l.description, l.created_at, l.started_at, l.ends_at, l.finished_at 
 		FROM lots l 
@@ -224,13 +224,13 @@ func (r *Repo) getByIdForUpdate(ctx context.Context, id int64) (Lot, error) {
 		  )
 		FOR UPDATE`, id)
 	if err != nil {
-		return lot, fmt.Errorf("lotRepo.getByIdForUpdate: %w", storage.ErrRepo(err))
+		return l, fmt.Errorf("lotRepo.getByIdForUpdate: %w", storage.ErrRepo(err))
 	}
-	lot, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Lot])
+	l, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[lot])
 	if err != nil {
-		return lot, fmt.Errorf("lotRepo.getByIdForUpdate: %w", storage.ErrRepo(err))
+		return l, fmt.Errorf("lotRepo.getByIdForUpdate: %w", storage.ErrRepo(err))
 	}
-	return lot, nil
+	return l, nil
 }
 
 func (r *Repo) createBid(ctx context.Context, idLot int64, uid uuid.UUID, amount int) error {
@@ -241,7 +241,7 @@ func (r *Repo) createBid(ctx context.Context, idLot int64, uid uuid.UUID, amount
 	return nil
 }
 
-func (r *Repo) getLastBid(ctx context.Context, idLot int64) (Bid, error) {
+func (r *Repo) getLastBid(ctx context.Context, idLot int64) (bid, error) {
 	row, err := r.db.Query(ctx, `
 		SELECT id, lot_id, user_id, amount, created_at 
 		FROM bids 
@@ -249,16 +249,16 @@ func (r *Repo) getLastBid(ctx context.Context, idLot int64) (Bid, error) {
 		ORDER BY id DESC 
 		LIMIT 1`, idLot)
 	if err != nil {
-		return Bid{}, fmt.Errorf("lotRepo.getLastBid: %w", storage.ErrRepo(err))
+		return bid{}, fmt.Errorf("lotRepo.getLastBid: %w", storage.ErrRepo(err))
 	}
-	bid, err := pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Bid])
+	b, err := pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[bid])
 	if err != nil {
-		return Bid{}, fmt.Errorf("lotRepo.getLastBid: %w", storage.ErrRepo(err))
+		return bid{}, fmt.Errorf("lotRepo.getLastBid: %w", storage.ErrRepo(err))
 	}
-	return bid, nil
+	return b, nil
 }
 
-func (r *Repo) getLotBids(ctx context.Context, idLot int64) ([]Bid, error) {
+func (r *Repo) getLotBids(ctx context.Context, idLot int64) ([]bid, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, lot_id, user_id, amount, created_at
 		FROM bids
@@ -267,12 +267,12 @@ func (r *Repo) getLotBids(ctx context.Context, idLot int64) ([]Bid, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lotRepo.getLotBids: %w", storage.ErrRepo(err))
 	}
-	bids, err := pgx.CollectRows(rows, pgx.RowToStructByName[Bid])
+	bids, err := pgx.CollectRows(rows, pgx.RowToStructByName[bid])
 	if err != nil {
 		return nil, fmt.Errorf("lotRepo.getLotBids: %w", storage.ErrRepo(err))
 	}
 	if bids == nil {
-		bids = []Bid{}
+		bids = []bid{}
 	}
 	return bids, nil
 }
@@ -309,7 +309,7 @@ func (r *Repo) approve(ctx context.Context, id int64) error {
 			ELSE 'approved'::text
 		END
 		WHERE id = $1 AND status = $2`,
-		id, PendingReview,
+		id, pendingReview,
 	)
 	if err != nil {
 		return fmt.Errorf("lotRepo.approve: %w", storage.ErrRepo(err))
@@ -325,7 +325,7 @@ func (r *Repo) allPendingReview(ctx context.Context) ([]int64, error) {
 		SELECT id 
 		FROM lots 
 		WHERE status = $1 
-		ORDER BY id ASC`, PendingReview)
+		ORDER BY id`, pendingReview)
 	if err != nil {
 		return nil, fmt.Errorf("lotRepo.allPendingReview: %w", storage.ErrRepo(err))
 	}
@@ -336,20 +336,20 @@ func (r *Repo) allPendingReview(ctx context.Context) ([]int64, error) {
 	return ids, nil
 }
 
-func (r *Repo) getLotForReview(ctx context.Context, id int64) (Lot, error) {
+func (r *Repo) getLotForReview(ctx context.Context, id int64) (lot, error) {
 	row, err := r.db.Query(ctx, `
 		SELECT id, seller_id, item_id, status, winner_id, start_amount, min_step, finish_amount, title, description, created_at, started_at, ends_at, finished_at 
 		FROM lots 
 		WHERE id = $1 AND status = $2 
-		FOR UPDATE SKIP LOCKED`, id, PendingReview)
+		FOR UPDATE SKIP LOCKED`, id, pendingReview)
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotRepo.getLotForReview: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("lotRepo.getLotForReview: %w", storage.ErrRepo(err))
 	}
-	lot, err := pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Lot])
+	l, err := pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[lot])
 	if err != nil {
-		return Lot{}, fmt.Errorf("lotRepo.getLotForReview: %w", storage.ErrRepo(err))
+		return lot{}, fmt.Errorf("lotRepo.getLotForReview: %w", storage.ErrRepo(err))
 	}
-	return lot, nil
+	return l, nil
 }
 
 func (r *Repo) reject(ctx context.Context, id int64, reason string) error {
@@ -359,13 +359,13 @@ func (r *Repo) reject(ctx context.Context, id int64, reason string) error {
 			UPDATE lots 
 			SET status = $1, description = jsonb_set(COALESCE(description, '{}'::jsonb), '{reject_reason}', to_jsonb($2::text))
 			WHERE id = $3 AND status = $4`,
-			Rejected, reason, id, PendingReview)
+			rejected, reason, id, pendingReview)
 	} else {
 		_, err = r.db.Exec(ctx, `
 			UPDATE lots 
 			SET status = $1 
 			WHERE id = $2 AND status = $3`,
-			Rejected, id, PendingReview)
+			rejected, id, pendingReview)
 	}
 	if err != nil {
 		return fmt.Errorf("lotRepo.reject: %w", storage.ErrRepo(err))

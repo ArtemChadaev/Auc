@@ -34,11 +34,11 @@ func NewHandler(service *Service) *Handler {
 
 type reqNewLot struct {
 	ItemID      int64       `json:"item_id"`
-	Status      Status      `json:"status"`
+	Status      status      `json:"status"`
 	StartAmount int64       `json:"start_amount"`
 	MinStep     int64       `json:"min_step"`
 	Title       string      `json:"title"`
-	Description Description `json:"description"`
+	Description description `json:"description"`
 	StartedAt   *time.Time  `json:"started_at"`
 	EndedAt     *time.Time  `json:"ends_at"`
 }
@@ -58,9 +58,9 @@ func (r *reqNewLot) check() error {
 		return errors.New("invalid req body: start_amount must be >= 100 and a multiple of 100, min_step must be between 50 and 500 and a multiple of 50")
 	}
 	if r.Status == "" {
-		r.Status = Draft
+		r.Status = draft
 	}
-	if r.Status != Draft && r.Status != PendingReview {
+	if r.Status != draft && r.Status != pendingReview {
 		return errors.New("invalid status: seller can only set status to 'draft' or 'pending_review'")
 	}
 	if (r.StartedAt != nil || r.EndedAt != nil) && (r.StartedAt == nil || r.EndedAt == nil) {
@@ -84,7 +84,7 @@ func (r *reqNewLot) check() error {
 			if strings.TrimSpace(img) == "" {
 				continue
 			}
-			if _, ok := ExtractUUID(img); !ok {
+			if _, ok := extractUUID(img); !ok {
 				return fmt.Errorf("invalid photo uuid in images: '%s'", img)
 			}
 		}
@@ -137,11 +137,11 @@ func (h *Handler) getByID(w http.ResponseWriter, r *http.Request) {
 	lot, err := h.service.getByID(r.Context(), id)
 	if err != nil {
 		apperr.Log(r.Context(), "lotHandler.getByID", err)
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrLotNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errLotNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, ErrInvalidID) {
+		if errors.Is(err, errInvalidID) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}
@@ -150,7 +150,7 @@ func (h *Handler) getByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Черновики, отклоненные лоты и лоты на проверке доступны только их автору (продавцу)
-	if lot.Status == Draft || lot.Status == PendingReview || lot.Status == Rejected {
+	if lot.Status == draft || lot.Status == pendingReview || lot.Status == rejected {
 		var callerUID uuid.UUID
 		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
 			token := strings.TrimPrefix(auth, "Bearer ")
@@ -317,11 +317,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	lot, err := h.service.updateLot(r.Context(), id, uid, req)
 	if err != nil {
 		apperr.Log(r.Context(), "lotHandler.update.service", err)
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrLotNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errLotNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, ErrInvalidID) {
+		if errors.Is(err, errInvalidID) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}
@@ -371,21 +371,21 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 
 	role, _ := r.Context().Value(cfg.Role).(string)
 	if role == "admin" {
-		err = h.service.AdminCancelLot(r.Context(), id)
+		err = h.service.adminCancelLot(r.Context(), id)
 	} else {
 		err = h.service.cancelLot(r.Context(), id, uid)
 	}
 	if err != nil {
 		apperr.Log(r.Context(), "lotHandler.delete", err)
-		if errors.Is(err, ErrForbidden) || errors.Is(err, storage.ErrForbidden) {
+		if errors.Is(err, errForbidden) || errors.Is(err, storage.ErrForbidden) {
 			httpx.WriteResponse(w, httpx.ErrForbidden)
 			return
 		}
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrLotNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errLotNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, ErrInvalidID) {
+		if errors.Is(err, errInvalidID) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}
@@ -445,22 +445,22 @@ func (h *Handler) activate(w http.ResponseWriter, r *http.Request) {
 	lot, err := h.service.activateLot(r.Context(), id, uid, req.StartedAt, req.EndedAt)
 	if err != nil {
 		apperr.Log(r.Context(), "lotHandler.activate", err)
-		if errors.Is(err, ErrLotNotApproved) {
+		if errors.Is(err, errLotNotApproved) {
 			httpx.WriteResponse(w, httpx.Response{
 				Code:  http.StatusBadRequest,
-				Error: ErrLotNotApproved.Error(),
+				Error: errLotNotApproved.Error(),
 			})
 			return
 		}
-		if errors.Is(err, ErrForbidden) {
+		if errors.Is(err, errForbidden) {
 			httpx.WriteResponse(w, httpx.Response{Code: http.StatusForbidden, Error: "forbidden"})
 			return
 		}
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrLotNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errLotNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, ErrInvalidID) || errors.Is(err, ErrInvalidReqBody) {
+		if errors.Is(err, errInvalidID) || errors.Is(err, errInvalidReqBody) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}
@@ -502,14 +502,14 @@ func (h *Handler) adminCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = h.service.AdminCancelLot(r.Context(), id)
+	err = h.service.adminCancelLot(r.Context(), id)
 	if err != nil {
 		apperr.Log(r.Context(), "lotHandler.adminCancel", err)
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrLotNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errLotNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, ErrInvalidID) {
+		if errors.Is(err, errInvalidID) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}
@@ -583,7 +583,7 @@ func (h *Handler) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 
 	photoURL, photoID, directURL, err := h.service.uploadPhoto(r.Context(), uid, file, header.Filename, header.Size)
 	if err != nil {
-		if errors.Is(err, ErrPhotoUploadLimitReached) {
+		if errors.Is(err, errPhotoUploadLimitReached) {
 			httpx.WriteResponse(w, httpx.ErrRespPhotoUploadLimit)
 			return
 		}
@@ -769,21 +769,21 @@ func (h *Handler) bid(w http.ResponseWriter, r *http.Request) {
 
 	if err = h.service.bid(r.Context(), id, uid, req.Amount); err != nil {
 		apperr.Log(r.Context(), "lotHandler.bid", err)
-		if errors.Is(err, ErrLider) || errors.Is(err, ErrAmountSmall) || errors.Is(err, ErrInsufficientBalance) || errors.Is(err, ErrInvalidReqBody) {
+		if errors.Is(err, errLieder) || errors.Is(err, errAmountSmall) || errors.Is(err, errInsufficientBalance) || errors.Is(err, errInvalidReqBody) {
 			httpx.WriteResponse(w, httpx.Response{
 				Code:  http.StatusBadRequest,
 				Error: err.Error(),
 			})
 			return
 		}
-		if errors.Is(err, ErrForbidden) || errors.Is(err, storage.ErrForbidden) {
+		if errors.Is(err, errForbidden) || errors.Is(err, storage.ErrForbidden) {
 			httpx.WriteResponse(w, httpx.Response{
 				Code:  http.StatusForbidden,
 				Error: "forbidden: seller cannot bid on own lot",
 			})
 			return
 		}
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrLotNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errLotNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
@@ -803,7 +803,7 @@ func (h *Handler) bid(w http.ResponseWriter, r *http.Request) {
 // @Tags bid
 // @Produce text/event-stream
 // @Param id path int true "ID лота"
-// @Success 200 {array} Bid "Поток ставок"
+// @Success 200 {array} bid "Поток ставок"
 // @Failure 400 {object} httpx.Response "Неверный ID лота"
 // @Failure 500 {object} httpx.Response "Внутренняя ошибка сервера"
 // @Router /api/bid/{id}/stream [get]
