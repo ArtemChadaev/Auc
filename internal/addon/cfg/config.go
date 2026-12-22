@@ -41,8 +41,10 @@ type config struct {
 	AdminPassword string `env:"ADMIN_PASSWORD" envDefault:"admin"`
 }
 
+// Cfg Общий конфиг всего приложения
 var Cfg *config
 
+// Init Присвоение Cfg конфигурации из env или дефолтные значения
 func Init() error {
 	cfg, err := env.ParseAs[config]()
 	if err != nil {

@@ -11,11 +11,12 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 )
 
-// Логи старта приложения и запуска Info, остальное debug
+// ContextHandler Логи старта приложения и запуска Info, остальное debug
 type ContextHandler struct {
 	slog.Handler
 }
 
+// Handle Добавление данных в логирование при их наличии
 func (h ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 	if email, ok := ctx.Value(cfg.Email).(string); ok {
 		r.AddAttrs(slog.String(string(cfg.Email), email))
@@ -32,8 +33,10 @@ func (h ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 	return h.Handler.Handle(ctx, r)
 }
 
+// Init логирования (перезапись slog), со скрытием конф. данных
 func Init() {
 	opts := &slog.HandlerOptions{
+		//TODO: Вывести лвл в .env
 		Level:     slog.LevelDebug,
 		AddSource: true,
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {

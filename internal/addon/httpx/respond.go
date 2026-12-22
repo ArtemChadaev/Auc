@@ -12,6 +12,9 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 )
 
+//TODO: Переделать, надо основу и пустые коды (когда и так понятно) и внесение уточнения
+
+// Response Используется для ответов на стандартные api запросы, Error при ошибках, в Data ответ или развернутая ошибка
 type Response struct {
 	Code  int    `json:"-"`
 	Error string `json:"error,omitempty"`
@@ -28,12 +31,9 @@ var (
 	ErrForbidden             = Response{Code: http.StatusForbidden, Error: "forbidden"}
 
 	// Upload & Items
-	ErrRespHashAlreadyExists    = Response{Code: http.StatusConflict, Error: "hash already exists"}
-	ErrRespFileAlreadyExists    = Response{Code: http.StatusConflict, Error: "file already exists"}
-	ErrRespUserAlreadyUploading = Response{Code: http.StatusConflict, Error: "user already has an active upload"}
-	ErrRespUploadLimit          = Response{Code: http.StatusTooManyRequests, Error: "upload limit reached: daily limit exceeded"}
-	ErrRespFileExpired          = Response{Code: http.StatusGone, Error: "file has expired"}
-	ErrRespDownloadLimit        = Response{Code: http.StatusTooManyRequests, Error: "download limit reached: daily limit exceeded"}
+	ErrRespHashAlreadyExists = Response{Code: http.StatusConflict, Error: "hash already exists"}
+	ErrRespUploadLimit       = Response{Code: http.StatusTooManyRequests, Error: "upload limit reached: daily limit exceeded"}
+	ErrRespDownloadLimit     = Response{Code: http.StatusTooManyRequests, Error: "download limit reached: daily limit exceeded"}
 
 	// User Limits
 	ErrRespFreeCoinLimit    = Response{Code: http.StatusTooManyRequests, Error: "free coins limit reached: only once per day allowed"}
@@ -90,6 +90,7 @@ func DecodeJSON[T any](w http.ResponseWriter, r *http.Request) (T, error) {
 	return req, nil
 }
 
+// WriteResponse записывает статус код, при необходимости json с ошибкой и/или тело ответа (Data)
 func WriteResponse(w http.ResponseWriter, resp Response) {
 	js, err := json.Marshal(resp)
 	if err != nil {

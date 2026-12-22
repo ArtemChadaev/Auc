@@ -13,12 +13,17 @@ import (
 )
 
 var (
+	// ErrInvalidExtension файл не имеет данных
 	ErrInvalidExtension = apperr.NewAppErrorString("file extension does not match content", -4)
-	ErrUnsupportedType  = apperr.NewAppErrorString("unsupported file type", -4)
+	// ErrUnsupportedType не поддерживаемый формат файла
+	ErrUnsupportedType = apperr.NewAppErrorString("unsupported file type", -4)
+	// ErrFileSizeExceeded файл весит больше поддреживаемого (MaxSizeForType)
 	ErrFileSizeExceeded = apperr.NewAppErrorString("file size exceeds maximum allowed for this type", -4)
-	ErrNotImage         = apperr.NewAppErrorString("file is not an image", -4)
+	// ErrNotImage файл не является фотографией
+	ErrNotImage = apperr.NewAppErrorString("file is not an image", -4)
 )
 
+// Максимальный размер файла
 const (
 	MaxArchiveSize  int64 = 5 << 30   // 5 ГБ (только архивы до 5 ГБ)
 	MaxVideoSize    int64 = 1 << 30   // 1 ГБ (видео до 1 ГБ)
@@ -29,8 +34,10 @@ const (
 	MaxPhotoSize    int64 = 5 << 20   // 5 МБ (фотографии пользователей)
 )
 
+// ItemType обобщеннный тип файла, выявляется от расширения (.exe|.webp)
 type ItemType string
 
+// Поддерживаемые типы файлов
 const (
 	Image    ItemType = "image"
 	Model3D  ItemType = "3d"
@@ -68,6 +75,7 @@ var ExtensionAliases = map[string][]string{
 	".step": {".stp"},
 }
 
+// MaxSizeForType определение максимального размера для конкретногоо типа файла
 func MaxSizeForType(t ItemType) int64 {
 	switch t {
 	case Archive:
@@ -88,9 +96,9 @@ func MaxSizeForType(t ItemType) int64 {
 }
 
 // MatchExtension проверяет, соответствует ли расширение файла MIME-типу
-func MatchExtension(filename string, mtype *mimetype.MIME) bool {
+func MatchExtension(filename string, mime *mimetype.MIME) bool {
 	userExt := strings.ToLower(filepath.Ext(filename))
-	canonicalExt := mtype.Extension()
+	canonicalExt := mime.Extension()
 
 	if strings.EqualFold(userExt, canonicalExt) {
 		return true
@@ -100,7 +108,7 @@ func MatchExtension(filename string, mtype *mimetype.MIME) bool {
 			return true
 		}
 	}
-	if mtype.String() == "text/plain" && (userExt == ".txt" || userExt == ".csv" || userExt == ".md") {
+	if mime.String() == "text/plain" && (userExt == ".txt" || userExt == ".csv" || userExt == ".md") {
 		return true
 	}
 	return false
@@ -118,32 +126,32 @@ func ValidateSample(r io.Reader, filename string, fileSize int64) (ItemType, *mi
 		return "", nil, ErrUnsupportedType
 	}
 
-	mtype := mimetype.Detect(sample[:n])
-	if !MatchExtension(filename, mtype) {
+	mime := mimetype.Detect(sample[:n])
+	if !MatchExtension(filename, mime) {
 		return "", nil, ErrInvalidExtension
 	}
 
 	userExt := strings.ToLower(filepath.Ext(filename))
 	var iType ItemType
 	switch {
-	case strings.HasPrefix(mtype.String(), "image/"):
+	case strings.HasPrefix(mime.String(), "image/"):
 		iType = Image
-	case strings.HasPrefix(mtype.String(), "video/"):
+	case strings.HasPrefix(mime.String(), "video/"):
 		iType = Video
-	case strings.HasPrefix(mtype.String(), "audio/"):
+	case strings.HasPrefix(mime.String(), "audio/"):
 		iType = Audio
-	case mtype.String() == "model/gltf-binary" || mtype.String() == "model/gltf+json" || userExt == ".glb" || userExt == ".gltf":
+	case mime.String() == "model/gltf-binary" || mime.String() == "model/gltf+json" || userExt == ".glb" || userExt == ".gltf":
 		iType = Model3D
-	case mtype.String() == "application/pdf" ||
-		mtype.String() == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-		mtype.String() == "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
-		mtype.String() == "text/plain":
+	case mime.String() == "application/pdf" ||
+		mime.String() == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+		mime.String() == "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
+		mime.String() == "text/plain":
 		iType = Document
-	case mtype.String() == "application/zip" ||
-		mtype.String() == "application/x-tar" ||
-		mtype.String() == "application/gzip" ||
-		mtype.String() == "application/x-7z-compressed" ||
-		mtype.String() == "application/vnd.rar":
+	case mime.String() == "application/zip" ||
+		mime.String() == "application/x-tar" ||
+		mime.String() == "application/gzip" ||
+		mime.String() == "application/x-7z-compressed" ||
+		mime.String() == "application/vnd.rar":
 		iType = Archive
 	default:
 		return "", nil, ErrUnsupportedType
@@ -154,7 +162,7 @@ func ValidateSample(r io.Reader, filename string, fileSize int64) (ItemType, *mi
 		return "", nil, ErrFileSizeExceeded
 	}
 
-	return iType, mtype, nil
+	return iType, mime, nil
 }
 
 // ValidatePhoto проверяет, что файл является простым растровым изображением (не SVG),
@@ -169,15 +177,15 @@ func ValidatePhoto(r io.Reader, filename string, fileSize int64) (*mimetype.MIME
 		return nil, ErrUnsupportedType
 	}
 
-	mtype := mimetype.Detect(sample[:n])
+	mime := mimetype.Detect(sample[:n])
 
 	// Проверяем, что это чисто image/ (растровые фотографии, кроме svg)
-	if !strings.HasPrefix(mtype.String(), "image/") || mtype.String() == "image/svg+xml" {
+	if !strings.HasPrefix(mime.String(), "image/") || mime.String() == "image/svg+xml" {
 		return nil, ErrNotImage
 	}
 
 	// Проверяем соответствие расширения и содержимого
-	if !MatchExtension(filename, mtype) {
+	if !MatchExtension(filename, mime) {
 		return nil, ErrInvalidExtension
 	}
 
@@ -185,5 +193,5 @@ func ValidatePhoto(r io.Reader, filename string, fileSize int64) (*mimetype.MIME
 		return nil, ErrFileSizeExceeded
 	}
 
-	return mtype, nil
+	return mime, nil
 }

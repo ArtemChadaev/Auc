@@ -19,6 +19,9 @@ import (
 	"github.com/aws/smithy-go"
 )
 
+//TODO: Разве только такая ошибка? Делать больше тестов и больше ошибок
+
+// ErrNotFound объект в хранилищен не найден
 var ErrNotFound = apperr.NewAppErrorString("object not found", -4)
 
 func isNotFound(err error) bool {
@@ -46,11 +49,13 @@ func isNotFound(err error) bool {
 	return false
 }
 
+// Client для отправки запросов
 type Client struct {
 	s3Client *s3.Client
 	bucket   string
 }
 
+// Config для подключения клиента
 type Config struct {
 	Endpoint  string
 	Region    string
@@ -59,6 +64,7 @@ type Config struct {
 	Bucket    string
 }
 
+// NewClient создание нового подключения/клиента хранилища
 func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	s3Config, err := config.LoadDefaultConfig(ctx,
 		config.WithRegion(cfg.Region),
@@ -83,6 +89,7 @@ func NewClient(ctx context.Context, cfg Config) (*Client, error) {
 	}, nil
 }
 
+// Upload загрузить файл по ключу с типом файла
 func (c *Client) Upload(ctx context.Context, key string, r io.Reader, contentType string) error {
 	_, err := c.s3Client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:      aws.String(c.bucket),
@@ -96,6 +103,7 @@ func (c *Client) Upload(ctx context.Context, key string, r io.Reader, contentTyp
 	return nil
 }
 
+// Download скачать по ключу
 func (c *Client) Download(ctx context.Context, key string) (io.ReadCloser, error) {
 	result, err := c.s3Client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(c.bucket),
@@ -110,6 +118,7 @@ func (c *Client) Download(ctx context.Context, key string) (io.ReadCloser, error
 	return result.Body, nil
 }
 
+// DownloadRange скачать часть файла по ключу от start до end
 func (c *Client) DownloadRange(ctx context.Context, key string, start, end int64) (io.ReadCloser, error) {
 	rangeHeader := fmt.Sprintf("bytes=%d-%d", start, end)
 	result, err := c.s3Client.GetObject(ctx, &s3.GetObjectInput{
@@ -126,6 +135,7 @@ func (c *Client) DownloadRange(ctx context.Context, key string, start, end int64
 	return result.Body, nil
 }
 
+// Head размер головы (описания файла)
 func (c *Client) Head(ctx context.Context, key string) (int64, error) {
 	result, err := c.s3Client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(c.bucket),
@@ -143,6 +153,7 @@ func (c *Client) Head(ctx context.Context, key string) (int64, error) {
 	return *result.ContentLength, nil
 }
 
+// Move переместить файл из srcKey в dstKey
 func (c *Client) Move(ctx context.Context, srcKey, dstKey string) error {
 	copySource := c.bucket + "/" + srcKey
 	_, err := c.s3Client.CopyObject(ctx, &s3.CopyObjectInput{
@@ -160,6 +171,7 @@ func (c *Client) Move(ctx context.Context, srcKey, dstKey string) error {
 	return nil
 }
 
+// Delete удалить файл по ключу
 func (c *Client) Delete(ctx context.Context, key string) error {
 	_, err := c.s3Client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(c.bucket),
@@ -186,6 +198,7 @@ func (c *Client) Exists(ctx context.Context, key string) (bool, error) {
 	return true, nil
 }
 
+// GetURLForDownload получить url для скачивания
 func (c *Client) GetURLForDownload(ctx context.Context, key string, lifetime time.Duration, origName string) (string, error) {
 	presignClient := s3.NewPresignClient(c.s3Client)
 	contentDisposition := fmt.Sprintf("attachment; filename*=UTF-8''%s", url.PathEscape(origName))

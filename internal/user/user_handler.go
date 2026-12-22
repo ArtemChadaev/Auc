@@ -55,7 +55,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 
 	tokens, err := h.service.authPassword(r.Context(), req.Email, req.Pass, getDevice(r))
 	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, apperr.ErrUnauthorized) || errors.Is(err, ErrUserDeleted) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, apperr.NewAppErrorString("unauthorized", -4)) || errors.Is(err, ErrUserDeleted) {
 			slog.DebugContext(r.Context(), "login: invalid auth", slog.String("error", err.Error()))
 			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		} else {
