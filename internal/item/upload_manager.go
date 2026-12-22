@@ -60,7 +60,7 @@ func (s *Service) incrDailyLimit(ctx context.Context, key string, now time.Time)
 	return count, nil
 }
 
-type UploadPending struct {
+type uploadPending struct {
 	UserID    uuid.UUID `json:"user_id"`
 	Key       uuid.UUID `json:"key"`
 	FileSize  int64     `json:"file_size"`
@@ -69,17 +69,17 @@ type UploadPending struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type UploadStatus struct {
+type uploadStatus struct {
 	Status    string          `json:"status"` // "pending", "processing", "completed", "failed", "cancelled"
 	Key       uuid.UUID       `json:"key"`
 	Error     string          `json:"error,omitempty"`
-	Item      *Item           `json:"item,omitempty"`
+	Item      *item           `json:"item,omitempty"`
 	Metadata  json.RawMessage `json:"metadata,omitempty"`
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
-func (s *Service) setStatus(ctx context.Context, key uuid.UUID, status string, errMsg string, item *Item, meta json.RawMessage) error {
-	st := UploadStatus{
+func (s *Service) setStatus(ctx context.Context, key uuid.UUID, status string, errMsg string, item *item, meta json.RawMessage) error {
+	st := uploadStatus{
 		Status:    status,
 		Key:       key,
 		Error:     errMsg,
@@ -97,18 +97,18 @@ func (s *Service) setStatus(ctx context.Context, key uuid.UUID, status string, e
 	return nil
 }
 
-func (s *Service) getUploadStatus(ctx context.Context, uid uuid.UUID, key uuid.UUID) (UploadStatus, error) {
+func (s *Service) getUploadStatus(ctx context.Context, uid uuid.UUID, key uuid.UUID) (uploadStatus, error) {
 	val, err := s.valkey.Raw().Get(ctx, "upload:status:"+key.String()).Result()
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
-			return UploadStatus{}, errUploadNotFound
+			return uploadStatus{}, errUploadNotFound
 		}
-		return UploadStatus{}, fmt.Errorf("uploadManager.getUploadStatus: %w", apperr.NewAppError(err, 4))
+		return uploadStatus{}, fmt.Errorf("uploadManager.getUploadStatus: %w", apperr.NewAppError(err, 4))
 	}
 
-	var status UploadStatus
+	var status uploadStatus
 	if err = json.Unmarshal([]byte(val), &status); err != nil {
-		return UploadStatus{}, fmt.Errorf("uploadManager.getUploadStatus: %w", apperr.NewAppError(err, 4))
+		return uploadStatus{}, fmt.Errorf("uploadManager.getUploadStatus: %w", apperr.NewAppError(err, 4))
 	}
 
 	return status, nil
@@ -135,7 +135,7 @@ func (s *Service) createUploadURL(ctx context.Context, uid uuid.UUID, fileSize i
 				return "", activeUUID, fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
 			}
 
-			var pending UploadPending
+			var pending uploadPending
 			if err = json.Unmarshal([]byte(pendingVal), &pending); err != nil {
 				return "", activeUUID, fmt.Errorf("uploadManager.createUploadURL: %w", apperr.NewAppError(err, 4))
 			}
@@ -179,7 +179,7 @@ func (s *Service) createUploadURL(ctx context.Context, uid uuid.UUID, fileSize i
 		return "", uuid.Nil(), fmt.Errorf("uploadManager.createUploadURL: %w", err)
 	}
 
-	pending := UploadPending{
+	pending := uploadPending{
 		UserID:    uid,
 		Key:       key,
 		FileSize:  fileSize,
@@ -262,7 +262,7 @@ func (s *Service) confirmUpload(ctx context.Context, uid uuid.UUID, key uuid.UUI
 		return fmt.Errorf("uploadManager.confirmUpload: %w", apperr.NewAppError(err, 4))
 	}
 
-	var pending UploadPending
+	var pending uploadPending
 	if err = json.Unmarshal([]byte(pendingVal), &pending); err != nil {
 		return fmt.Errorf("uploadManager.confirmUpload: %w", apperr.NewAppError(err, 4))
 	}
@@ -323,7 +323,7 @@ func (s *Service) confirmUpload(ctx context.Context, uid uuid.UUID, key uuid.UUI
 }
 
 // processFullUpload фоново скачивает весь файл, сверяет sha256 и строит metadata
-func (s *Service) processFullUpload(ctx context.Context, pending UploadPending, iType mimetype.ItemType, mType string) {
+func (s *Service) processFullUpload(ctx context.Context, pending uploadPending, iType mimetype.ItemType, mType string) {
 	// Семафор: не более N параллельных обработок (остальные подождут)
 	s.uploadSem <- struct{}{}
 	defer func() { <-s.uploadSem }()
@@ -457,7 +457,7 @@ func (s *Service) RecoverPendingUploads(ctx context.Context) {
 			continue
 		}
 
-		var pending UploadPending
+		var pending uploadPending
 		if err = json.Unmarshal([]byte(pendingVal), &pending); err != nil {
 			_ = s.valkey.Raw().SRem(ctx, processingSetKey, kStr).Err()
 			continue

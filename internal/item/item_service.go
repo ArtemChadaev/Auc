@@ -30,16 +30,16 @@ func NewService(pool *pgxpool.Pool, s3 *storageS3.Client, repo *Repo, valkeyClie
 }
 
 // getItem получение предмета по ID
-func (s *Service) getItem(ctx context.Context, id int64) (Item, error) {
-	item, err := s.repo.getItem(ctx, id)
+func (s *Service) getItem(ctx context.Context, id int64) (item, error) {
+	i, err := s.repo.getItem(ctx, id)
 	if err != nil {
-		return Item{}, fmt.Errorf("itemService.getItem: %w", err)
+		return item{}, fmt.Errorf("itemService.getItem: %w", err)
 	}
-	return item, nil
+	return i, nil
 }
 
 // getMyItems получение списка предметов текущего пользователя
-func (s *Service) getMyItems(ctx context.Context, uid uuid.UUID) ([]Item, error) {
+func (s *Service) getMyItems(ctx context.Context, uid uuid.UUID) ([]item, error) {
 	items, err := s.repo.getItemsByOwner(ctx, uid)
 	if err != nil {
 		return nil, fmt.Errorf("itemService.getMyItems: %w", err)
@@ -71,7 +71,7 @@ func (s *Service) newOwner(ctx context.Context, uid, newOwner uuid.UUID, itemID 
 		return fmt.Errorf("itemService.newOwner: %w", err)
 	}
 	if oldOwner != uid {
-		return fmt.Errorf("itemService.newOwner: %w", apperr.ErrForbidden)
+		return fmt.Errorf("itemService.newOwner: %w", errForbidden)
 	}
 
 	// Проверяем, что предмет не находится в активном или находящемся на модерации лоте

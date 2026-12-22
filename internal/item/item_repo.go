@@ -31,8 +31,8 @@ func (r *Repo) createS3(ctx context.Context, id uuid.UUID, hash string) error {
 	return nil
 }
 
-func (r *Repo) createItem(ctx context.Context, uid uuid.UUID, s3ID uuid.UUID, iType mimetype.ItemType, metadata json.RawMessage) (Item, error) {
-	var item Item
+func (r *Repo) createItem(ctx context.Context, uid uuid.UUID, s3ID uuid.UUID, iType mimetype.ItemType, metadata json.RawMessage) (item, error) {
+	var item item
 	row := r.db.QueryRow(ctx, `
 		INSERT INTO items (creator_id, owner_id, s3_id, type, metadata) 
 		VALUES ($1, $1, $2, $3, $4) 
@@ -67,33 +67,33 @@ func (r *Repo) newOwner(ctx context.Context, uid uuid.UUID, id int64) error {
 	return nil
 }
 
-func (r *Repo) getItem(ctx context.Context, id int64) (Item, error) {
-	var item Item
+func (r *Repo) getItem(ctx context.Context, id int64) (item, error) {
+	var i item
 	row, err := r.db.Query(ctx, "SELECT * FROM items WHERE id = $1", id)
 	if err != nil {
-		return item, fmt.Errorf("itemRepo.getItem: %w", storage.ErrRepo(err))
+		return i, fmt.Errorf("itemRepo.getItem: %w", storage.ErrRepo(err))
 	}
-	item, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[Item])
+	i, err = pgx.CollectExactlyOneRow(row, pgx.RowToStructByName[item])
 	if err != nil {
-		return item, fmt.Errorf("itemRepo.getItem: %w", storage.ErrRepo(err))
+		return i, fmt.Errorf("itemRepo.getItem: %w", storage.ErrRepo(err))
 	}
-	return item, nil
+	return i, nil
 }
 
 // getItemsByOwner возвращает все предметы, принадлежащие указанному пользователю, отсортированные по дате создания
-func (r *Repo) getItemsByOwner(ctx context.Context, ownerID uuid.UUID) ([]Item, error) {
+func (r *Repo) getItemsByOwner(ctx context.Context, ownerID uuid.UUID) ([]item, error) {
 	rows, err := r.db.Query(ctx, "SELECT id, creator_id, owner_id, s3_id, type, metadata, created_at FROM items WHERE owner_id = $1 ORDER BY created_at DESC", ownerID)
 	if err != nil {
 		return nil, fmt.Errorf("itemRepo.getItemsByOwner: %w", storage.ErrRepo(err))
 	}
 	defer rows.Close()
 
-	items, err := pgx.CollectRows(rows, pgx.RowToStructByName[Item])
+	items, err := pgx.CollectRows(rows, pgx.RowToStructByName[item])
 	if err != nil {
 		return nil, fmt.Errorf("itemRepo.getItemsByOwner: %w", storage.ErrRepo(err))
 	}
 	if items == nil {
-		items = []Item{}
+		items = []item{}
 	}
 	return items, nil
 }

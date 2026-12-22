@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 	mimetype "github.com/ArtemChadaev/Auction/internal/addon/mimetype"
 )
 
@@ -39,7 +40,20 @@ var extensionAliases = map[string][]string{
 }
 */
 
-type Item struct {
+var (
+	errUserAlreadyUploading = apperr.NewAppErrorString("user already has an active upload", -4)
+	errUploadNotFound       = apperr.NewAppErrorString("upload not found or expired", -4)
+	errForbidden            = apperr.NewAppErrorString("forbidden", -4)
+	errFileSizeMismatch     = apperr.NewAppErrorString("file size mismatch", -4)
+	errHashMismatch         = apperr.NewAppErrorString("file hash mismatch", -4)
+	errDownloadLimitReached = apperr.NewAppErrorString("download limit reached: daily limit exceeded", -4)
+	errUploadLimitReached   = apperr.NewAppErrorString("upload limit reached: daily limit exceeded", -4)
+	errHashAlreadyExists    = apperr.NewAppErrorString("hash already exists", -4)
+	errCancelLimitReached   = apperr.NewAppErrorString("cancel limit reached: maximum 3 cancellations per hour allowed", -4)
+)
+
+// item основной предмет лота
+type item struct {
 	ID        int64             `db:"id" json:"id"`
 	CreatorID uuid.UUID         `db:"creator_id" json:"creator_id"`
 	OwnerID   uuid.UUID         `db:"owner_id" json:"owner_id"`
@@ -49,20 +63,20 @@ type Item struct {
 	CreatedAt time.Time         `db:"created_at" json:"created_at"`
 }
 
-type HistoryItem struct {
-	ID          int64     `db:"id" json:"id"`
-	ItemID      int64     `db:"item_id" json:"item_id"`
-	OldUser     uuid.UUID `db:"old_user" json:"old_user"`
-	NewUser     uuid.UUID `db:"new_user" json:"new_user"`
-	CreatedAt   time.Time `db:"created_at" json:"created_at"`
-	LotID       int64     `db:"lot_id" json:"lot_id"`
-	Description string    `db:"description" json:"description"`
-}
+//type HistoryItem struct {
+//	ID          int64     `db:"id" json:"id"`
+//	ItemID      int64     `db:"item_id" json:"item_id"`
+//	OldUser     uuid.UUID `db:"old_user" json:"old_user"`
+//	NewUser     uuid.UUID `db:"new_user" json:"new_user"`
+//	CreatedAt   time.Time `db:"created_at" json:"created_at"`
+//	LotID       int64     `db:"lot_id" json:"lot_id"`
+//	Description string    `db:"description" json:"description"`
+//}
 
-// Metadata Структуры для metadata items
-type Metadata interface {
-	ImageMetadata | Model3DMetadata | AudioMetadata | VideoMetadata | DocumentMetadata | ArchiveMetadata
-}
+// metadata Структуры для items
+//type metadata interface {
+//	imageMetadata | model3DMetadata | audioMetadata | videoMetadata | documentMetadata | archiveMetadata
+//}
 
 type headerMetadata struct {
 	MimeType string               `json:"mime_type"`
@@ -70,14 +84,14 @@ type headerMetadata struct {
 	Size     int64                `json:"size"`
 	Header   textproto.MIMEHeader `json:"header"`
 }
-type ImageMetadata struct {
+type imageMetadata struct {
 	headerMetadata
 	Width    int       `json:"width"`
 	Height   int       `json:"height"`
 	BlurHash string    `json:"blur_hash"`
 	Preview  uuid.UUID `json:"preview"`
 }
-type Model3DMetadata struct {
+type model3DMetadata struct {
 	headerMetadata
 	PolygonCount  int    `json:"polygon_count"`
 	VertexCount   int    `json:"vertex_count"`
@@ -86,7 +100,7 @@ type Model3DMetadata struct {
 	HasAnimations bool   `json:"has_animations"`
 	RenderEngine  string `json:"render_engine"`
 }
-type AudioMetadata struct {
+type audioMetadata struct {
 	headerMetadata
 	Duration     time.Duration `json:"duration"`
 	SampleRateHZ int           `json:"sample_rate_hz"`
@@ -96,7 +110,7 @@ type AudioMetadata struct {
 	PreviewImage uuid.UUID     `json:"preview_image"`
 	PreviewAudio uuid.UUID     `json:"preview_audio"`
 }
-type VideoMetadata struct {
+type videoMetadata struct {
 	headerMetadata
 	Duration     time.Duration `json:"duration"`
 	Width        int           `json:"width"`
@@ -105,11 +119,11 @@ type VideoMetadata struct {
 	PreviewImage uuid.UUID     `json:"preview_image"`
 	PreviewVideo uuid.UUID     `json:"preview_video"`
 }
-type DocumentMetadata struct {
+type documentMetadata struct {
 	headerMetadata
 	PageCount int `json:"page_count"`
 }
-type ArchiveMetadata struct {
+type archiveMetadata struct {
 	headerMetadata
 	FileCount             int      `json:"file_count"`
 	UncompressedSizeBytes int64    `json:"uncompressed_size_bytes"`

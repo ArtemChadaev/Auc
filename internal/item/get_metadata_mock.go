@@ -12,8 +12,8 @@ import (
 
 // Мок-функции генерации метаданных без ошибок на основе структур из itemDomain.go
 
-func mockImageMetadata(header headerMetadata) ImageMetadata {
-	return ImageMetadata{
+func mockImageMetadata(header headerMetadata) imageMetadata {
+	return imageMetadata{
 		headerMetadata: header,
 		Width:          1920,
 		Height:         1080,
@@ -22,8 +22,8 @@ func mockImageMetadata(header headerMetadata) ImageMetadata {
 	}
 }
 
-func mockModel3DMetadata(header headerMetadata) Model3DMetadata {
-	return Model3DMetadata{
+func mockModel3DMetadata(header headerMetadata) model3DMetadata {
+	return model3DMetadata{
 		headerMetadata: header,
 		PolygonCount:   15000,
 		VertexCount:    8000,
@@ -34,8 +34,8 @@ func mockModel3DMetadata(header headerMetadata) Model3DMetadata {
 	}
 }
 
-func mockAudioMetadata(header headerMetadata) AudioMetadata {
-	return AudioMetadata{
+func mockAudioMetadata(header headerMetadata) audioMetadata {
+	return audioMetadata{
 		headerMetadata: header,
 		Duration:       3*time.Minute + 30*time.Second,
 		SampleRateHZ:   44100,
@@ -47,8 +47,8 @@ func mockAudioMetadata(header headerMetadata) AudioMetadata {
 	}
 }
 
-func mockVideoMetadata(header headerMetadata) VideoMetadata {
-	return VideoMetadata{
+func mockVideoMetadata(header headerMetadata) videoMetadata {
+	return videoMetadata{
 		headerMetadata: header,
 		Duration:       1*time.Minute + 45*time.Second,
 		Width:          1920,
@@ -59,15 +59,15 @@ func mockVideoMetadata(header headerMetadata) VideoMetadata {
 	}
 }
 
-func mockDocumentMetadata(header headerMetadata) DocumentMetadata {
-	return DocumentMetadata{
+func mockDocumentMetadata(header headerMetadata) documentMetadata {
+	return documentMetadata{
 		headerMetadata: header,
 		PageCount:      5,
 	}
 }
 
-func mockArchiveMetadata(header headerMetadata) ArchiveMetadata {
-	return ArchiveMetadata{
+func mockArchiveMetadata(header headerMetadata) archiveMetadata {
+	return archiveMetadata{
 		headerMetadata:        header,
 		FileCount:             10,
 		UncompressedSizeBytes: header.Size * 2,

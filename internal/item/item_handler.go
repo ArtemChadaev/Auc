@@ -440,6 +440,7 @@ func (h *Handler) getMyItems(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// RouterUpload эндпоинты для отправки файла
 func (h *Handler) RouterUpload(authChain alice.Chain) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /url", h.getUploadURL)
@@ -449,6 +450,7 @@ func (h *Handler) RouterUpload(authChain alice.Chain) http.Handler {
 	return authChain.Then(mux)
 }
 
+// RouterItem эндпоинты для просмотра, скачивания своих (пользователя) предметов или дарения их. Админ команда для передачи
 func (h *Handler) RouterItem(authChain alice.Chain, adminChain alice.Chain) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /me", authChain.ThenFunc(h.getMyItems))
@@ -457,7 +459,6 @@ func (h *Handler) RouterItem(authChain alice.Chain, adminChain alice.Chain) http
 
 	// Административные методы
 	mux.Handle("POST /admin/transfer", adminChain.ThenFunc(h.adminTransferItem))
-	mux.Handle("POST /transfer", adminChain.ThenFunc(h.adminTransferItem))
 
 	return mux
 }
@@ -567,7 +568,7 @@ func (h *Handler) giftItem(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, apperr.ErrForbidden) {
+		if errors.Is(err, errForbidden) {
 			httpx.WriteResponse(w, httpx.ErrForbidden)
 			return
 		}
