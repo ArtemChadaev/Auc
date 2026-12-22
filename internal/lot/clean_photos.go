@@ -43,7 +43,9 @@ func (s *Service) cleanExpiredLotsPhotos(ctx context.Context) {
 		apperr.Log(ctx, "cleanPhotosCycle.beginTx", err)
 		return
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	txRepo := s.repo.WithTx(tx)
 

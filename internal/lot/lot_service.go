@@ -173,7 +173,9 @@ func (s *Service) cancelLot(ctx context.Context, id int64, sellerID uuid.UUID) e
 		if err != nil {
 			return fmt.Errorf("lotService.cancelLot: %w", err)
 		}
-		defer tx.Rollback(ctx)
+		defer func() {
+			_ = tx.Rollback(ctx)
+		}()
 		txRepo := s.repo.WithTx(tx)
 
 		lot, err := txRepo.getLotForCancel(ctx, id)
@@ -237,7 +239,9 @@ func (s *Service) AdminCancelLot(ctx context.Context, id int64) error {
 	if err != nil {
 		return fmt.Errorf("lotService.AdminCancelLot: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 	txRepo := s.repo.WithTx(tx)
 
 	lot, err := txRepo.getLotForCancel(ctx, id)
@@ -415,7 +419,9 @@ func (s *Service) bid(ctx context.Context, idLot int64, uid uuid.UUID, amount in
 	if err != nil {
 		return fmt.Errorf("lotService.bid: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 	txRepo := s.repo.WithTx(tx)
 
 	// Получение лота с for update (Другие ставки на этот лот ждут завершения)

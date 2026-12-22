@@ -91,7 +91,9 @@ func main() {
 		slog.Error("main.valkey", "error", err)
 		return
 	}
-	defer vk.Close()
+	defer func() {
+		_ = vk.Close()
+	}()
 
 	// violation exporter (периодическая выгрузка нарушений из Redis в PostgreSQL и S3)
 	violationExporter := middleware.NewViolationExporter(vk, pool, globalS3, 10*time.Minute)
@@ -141,7 +143,11 @@ func main() {
 	}
 
 	go func() {
-		_ = srv.ListenAndServe()
+		//TODO: Не уверен
+		if err = srv.ListenAndServe(); err != nil {
+			os.Exit(1)
+			return
+		}
 	}()
 
 	<-ctx.Done()

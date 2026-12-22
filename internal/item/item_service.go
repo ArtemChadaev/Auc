@@ -60,7 +60,9 @@ func (s *Service) newOwner(ctx context.Context, uid, newOwner uuid.UUID, itemID 
 	if err != nil {
 		return fmt.Errorf("itemService.newOwner: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	txRepo := s.repo.withTx(tx)
 
@@ -131,7 +133,9 @@ func (s *Service) AdminTransferItem(ctx context.Context, itemID int64, newOwner 
 	if err != nil {
 		return fmt.Errorf("itemService.AdminTransferItem.begin: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 	txRepo := s.repo.withTx(tx)
 
 	// Проверяем, что предмет не находится в активном, одобренном или находящемся на модерации лоте

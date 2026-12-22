@@ -308,7 +308,9 @@ func (s *Service) confirmUpload(ctx context.Context, uid uuid.UUID, key uuid.UUI
 		}
 		return fmt.Errorf("uploadManager.confirmUpload: %w", apperr.NewAppError(err, 4))
 	}
-	defer capReader.Close()
+	defer func() {
+		_ = capReader.Close()
+	}()
 
 	// 3. Проверяем MIME-тип, соответствие имени файла и ограничения по типу (видео до 1 ГБ, архивы до 5 ГБ)
 	iType, mtype, err := validateSample(capReader, pending.Filename, actualSize)
@@ -355,7 +357,9 @@ func (s *Service) processFullUpload(ctx context.Context, pending UploadPending, 
 		_ = s.setStatus(context.Background(), pending.Key, "failed", fmt.Sprintf("s3 download failed: %v", err), nil, nil)
 		return
 	}
-	defer body.Close()
+	defer func() {
+		_ = body.Close()
+	}()
 
 	prHash, pwHash := io.Pipe()
 	prMData, pwMData := io.Pipe()
@@ -486,7 +490,9 @@ func (s *Service) RecoverPendingUploads(ctx context.Context) {
 			continue
 		}
 		iType, mtype, err := validateSample(capReader, pending.Filename, size)
-		capReader.Close()
+		defer func() {
+			_ = capReader.Close()
+		}()
 		if err != nil {
 			_ = s.s3.Delete(ctx, s3TmpKey)
 			_ = s.valkey.Raw().SRem(ctx, processingSetKey, kStr).Err()

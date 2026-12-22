@@ -577,7 +577,9 @@ func (h *Handler) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 		return
 	}
-	defer file.Close()
+	defer func() {
+		_ = file.Close()
+	}()
 
 	photoURL, photoID, directURL, err := h.service.uploadPhoto(r.Context(), uid, file, header.Filename, header.Size)
 	if err != nil {
@@ -672,7 +674,9 @@ func (h *Handler) getPhoto(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
 		return
 	}
-	defer rc.Close()
+	defer func() {
+		_ = rc.Close()
+	}()
 
 	if directURL != "" {
 		w.Header().Set("X-Direct-URL", directURL)

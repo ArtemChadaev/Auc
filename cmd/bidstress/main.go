@@ -108,7 +108,7 @@ func main() {
 			} `json:"data"`
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&loginRes)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		users[i].Token = loginRes.Data.AccessToken
 
 		var uid string
@@ -177,7 +177,7 @@ func main() {
 				} else {
 					status = resp.StatusCode
 					respBytes, _ := io.ReadAll(resp.Body)
-					resp.Body.Close()
+					_ = resp.Body.Close()
 					var parsed struct {
 						Error string `json:"error"`
 					}

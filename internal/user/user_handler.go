@@ -452,7 +452,9 @@ func (h *Handler) updateAvatar(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 		return
 	}
-	defer file.Close()
+	defer func() {
+		_ = file.Close()
+	}()
 
 	if _, err = mimetype.ValidatePhoto(file, header.Filename, header.Size); err != nil {
 		apperr.Log(r.Context(), "", err)

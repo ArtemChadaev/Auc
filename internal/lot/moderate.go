@@ -12,7 +12,7 @@ import (
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
-	 gvmimetype "github.com/gabriel-vasile/mimetype"
+	gvmimetype "github.com/gabriel-vasile/mimetype"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -56,7 +56,9 @@ func (s *Service) moderateLot(ctx context.Context, idLot int64) error {
 	if err != nil {
 		return fmt.Errorf("moderateLot.begin: %w", apperr.NewAppError(err, 12))
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	txRepo := s.repo.WithTx(tx)
 

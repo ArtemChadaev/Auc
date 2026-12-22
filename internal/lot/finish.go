@@ -54,7 +54,9 @@ func (s *Service) finishLot(ctx context.Context, idLot int64) error {
 	if err != nil {
 		return fmt.Errorf("finishLot.begin: %w", apperr.NewAppError(err, 12))
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	txRepo := s.repo.WithTx(tx)
 

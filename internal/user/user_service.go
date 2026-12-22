@@ -267,7 +267,9 @@ func (s *Service) deleteUser(ctx context.Context, uid uuid.UUID) error {
 		if err != nil {
 			return fmt.Errorf("userService.deleteUser.begin: %w", err)
 		}
-		defer tx.Rollback(ctx)
+		defer func() {
+			_ = tx.Rollback(ctx)
+		}()
 
 		txRepo := s.repo.WithTx(tx)
 		if err = txRepo.deleteUser(ctx, uid); err != nil {
@@ -436,7 +438,9 @@ func (s *Service) claimFreeCoin(ctx context.Context, uid uuid.UUID) (User, error
 			}
 			return User{}, fmt.Errorf("userService.claimFreeCoin: %w", err)
 		}
-		defer tx.Rollback(ctx)
+		defer func() {
+			_ = tx.Rollback(ctx)
+		}()
 		txRepo := s.repo.WithTx(tx)
 
 		newBalance, err = txRepo.changeBalance(ctx, uid, 1000)
@@ -504,7 +508,9 @@ func (s *Service) AdminChangeBalance(ctx context.Context, targetUID uuid.UUID, a
 	if err != nil {
 		return 0, fmt.Errorf("userService.AdminChangeBalance.begin: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 	txRepo := s.repo.WithTx(tx)
 
 	targetUser, err := txRepo.getUserForUpdate(ctx, targetUID)
@@ -549,7 +555,9 @@ func (s *Service) AdminTransferFunds(ctx context.Context, fromUID, toUID uuid.UU
 	if err != nil {
 		return fmt.Errorf("userService.AdminTransferFunds.begin: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 	txRepo := s.repo.WithTx(tx)
 
 	// Сортировка по UUID для исключения deadlock при одновременных переводах

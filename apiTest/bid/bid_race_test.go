@@ -81,7 +81,9 @@ func loginUser(client *http.Client, host, email, password string) (string, error
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	var res struct {
 		Code int `json:"code"`
@@ -262,7 +264,7 @@ func TestBidConcurrencyRace(t *testing.T) {
 				} else {
 					status = resp.StatusCode
 					respBytes, _ := io.ReadAll(resp.Body)
-					resp.Body.Close()
+					_ = resp.Body.Close()
 
 					var parsed bidResponse
 					_ = json.Unmarshal(respBytes, &parsed)
@@ -421,7 +423,9 @@ func TestBidConcurrencyRace(t *testing.T) {
 
 	sseResp, err := httpClient.Do(sseReq)
 	if err == nil {
-		defer sseResp.Body.Close()
+		defer func() {
+			_ = sseResp.Body.Close()
+		}()
 		if sseResp.StatusCode == http.StatusOK {
 			t.Logf(">>> Verified SSE Stream connection: HTTP %d, Content-Type: %s",
 				sseResp.StatusCode, sseResp.Header.Get("Content-Type"))
