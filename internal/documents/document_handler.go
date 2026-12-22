@@ -17,13 +17,13 @@ import (
 )
 
 type service interface {
-	GetActiveDocuments(ctx context.Context) ([]Document, error)
-	GetDocumentByID(ctx context.Context, id int64) (Document, error)
-	GetActiveDocumentByName(ctx context.Context, name string) (Document, error)
+	getActiveDocuments(ctx context.Context) ([]document, error)
+	getDocumentByID(ctx context.Context, id int64) (document, error)
+	getActiveDocumentByName(ctx context.Context, name string) (document, error)
 
-	CreateConsent(ctx context.Context, uid uuid.UUID, docID int64) (UserConsent, error)
-	GetUserConsents(ctx context.Context, uid uuid.UUID) ([]UserConsent, error)
-	GetConsentByDocumentID(ctx context.Context, docID int64, uid uuid.UUID) (UserConsent, error)
+	createConsent(ctx context.Context, uid uuid.UUID, docID int64) (userConsent, error)
+	getUserConsents(ctx context.Context, uid uuid.UUID) ([]userConsent, error)
+	getConsentByDocumentID(ctx context.Context, docID int64, uid uuid.UUID) (userConsent, error)
 }
 
 type Handler struct {
@@ -45,10 +45,10 @@ func NewHandler(service service) *Handler {
 // @Router /api/document/ [get]
 func (h *Handler) listDocuments(w http.ResponseWriter, r *http.Request) {
 	if name := strings.TrimSpace(r.URL.Query().Get("name")); name != "" {
-		doc, err := h.service.GetActiveDocumentByName(r.Context(), name)
+		doc, err := h.service.getActiveDocumentByName(r.Context(), name)
 		if err != nil {
 			apperr.Log(r.Context(), "listDocuments.GetActiveDocumentByName", err)
-			if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrDocumentNotFound) {
+			if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errDocumentNotFound) {
 				httpx.WriteResponse(w, httpx.ErrRespNotFound)
 				return
 			}
@@ -59,7 +59,7 @@ func (h *Handler) listDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	docs, err := h.service.GetActiveDocuments(r.Context())
+	docs, err := h.service.getActiveDocuments(r.Context())
 	if err != nil {
 		apperr.Log(r.Context(), "listDocuments.GetActiveDocuments", err)
 		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
@@ -82,20 +82,20 @@ func (h *Handler) getDocumentByID(w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 	id, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		appErr := fmt.Errorf("getDocumentByID.ParseInt: %w", ErrInvalidID)
+		appErr := fmt.Errorf("getDocumentByID.ParseInt: %w", errInvalidID)
 		apperr.Log(r.Context(), "getDocumentByID.ParseInt", appErr)
 		httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 		return
 	}
 
-	doc, err := h.service.GetDocumentByID(r.Context(), id)
+	doc, err := h.service.getDocumentByID(r.Context(), id)
 	if err != nil {
 		apperr.Log(r.Context(), "getDocumentByID.service", err)
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrDocumentNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errDocumentNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, ErrInvalidID) {
+		if errors.Is(err, errInvalidID) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}
@@ -117,16 +117,16 @@ func (h *Handler) getDocumentByID(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) getActiveDocumentByName(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PathValue("name"))
 	if name == "" {
-		appErr := fmt.Errorf("getActiveDocumentByName.emptyName: %w", ErrDocumentNotFound)
+		appErr := fmt.Errorf("getActiveDocumentByName.emptyName: %w", errDocumentNotFound)
 		apperr.Log(r.Context(), "getActiveDocumentByName.emptyName", appErr)
 		httpx.WriteResponse(w, httpx.ErrRespNotFound)
 		return
 	}
 
-	doc, err := h.service.GetActiveDocumentByName(r.Context(), name)
+	doc, err := h.service.getActiveDocumentByName(r.Context(), name)
 	if err != nil {
 		apperr.Log(r.Context(), "getActiveDocumentByName.service", err)
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrDocumentNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errDocumentNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
@@ -168,14 +168,14 @@ func (h *Handler) createConsent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	consent, err := h.service.CreateConsent(r.Context(), uid, req.DocumentID)
+	consent, err := h.service.createConsent(r.Context(), uid, req.DocumentID)
 	if err != nil {
 		apperr.Log(r.Context(), "createConsent.service", err)
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, storage.ErrForeignKeyViolation) || errors.Is(err, ErrDocumentNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, storage.ErrForeignKeyViolation) || errors.Is(err, errDocumentNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, ErrMissingDocumentID) {
+		if errors.Is(err, errMissingDocumentID) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}
@@ -204,7 +204,7 @@ func (h *Handler) getUserConsents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	consents, err := h.service.GetUserConsents(r.Context(), uid)
+	consents, err := h.service.getUserConsents(r.Context(), uid)
 	if err != nil {
 		apperr.Log(r.Context(), "getUserConsents.service", err)
 		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
@@ -238,20 +238,20 @@ func (h *Handler) getConsentByDocumentID(w http.ResponseWriter, r *http.Request)
 	idStr := r.PathValue("id")
 	docID, err := strconv.ParseInt(idStr, 10, 64)
 	if err != nil {
-		appErr := fmt.Errorf("getConsentByDocumentID.ParseInt: %w", ErrInvalidID)
+		appErr := fmt.Errorf("getConsentByDocumentID.ParseInt: %w", errInvalidID)
 		apperr.Log(r.Context(), "getConsentByDocumentID.ParseInt", appErr)
 		httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 		return
 	}
 
-	consent, err := h.service.GetConsentByDocumentID(r.Context(), docID, uid)
+	consent, err := h.service.getConsentByDocumentID(r.Context(), docID, uid)
 	if err != nil {
 		apperr.Log(r.Context(), "getConsentByDocumentID.service", err)
-		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, ErrConsentNotFound) {
+		if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errConsentNotFound) {
 			httpx.WriteResponse(w, httpx.ErrRespNotFound)
 			return
 		}
-		if errors.Is(err, ErrInvalidID) {
+		if errors.Is(err, errInvalidID) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidReqBody)
 			return
 		}

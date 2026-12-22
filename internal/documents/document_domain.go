@@ -7,7 +7,8 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 )
 
-type Document struct {
+// document основная структура документов приложения
+type document struct {
 	ID           int64      `db:"id" json:"id"`
 	Name         string     `db:"name" json:"name"`
 	Version      string     `db:"version" json:"version"`
@@ -17,15 +18,17 @@ type Document struct {
 	SupersededAt *time.Time `db:"superseded_at" json:"superseded_at,omitempty"`
 }
 
-type UserConsent struct {
+// userConsent дата соглашение пользователя с документом
+type userConsent struct {
 	DocumentID int64     `db:"document_id" json:"document_id"`
 	UserID     uuid.UUID `db:"user_id" json:"user_id"`
 	CreatedAt  time.Time `db:"created_at" json:"created_at"`
 }
 
+// Ошибки документов
 var (
-	ErrMissingDocumentID = apperr.NewAppErrorString("document_id must be greater than 0", -4)
-	ErrInvalidID         = apperr.NewAppErrorString("invalid id parameter", -4)
-	ErrDocumentNotFound  = apperr.NewAppErrorString("document not found", -4)
-	ErrConsentNotFound   = apperr.NewAppErrorString("consent not found", -4)
+	errMissingDocumentID = apperr.NewAppErrorString("document_id must be greater than 0", -4)
+	errInvalidID         = apperr.NewAppErrorString("invalid id parameter", -4)
+	errDocumentNotFound  = apperr.NewAppErrorString("document not found", -4)
+	errConsentNotFound   = apperr.NewAppErrorString("consent not found", -4)
 )

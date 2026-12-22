@@ -83,7 +83,7 @@ func TestGetActiveDocuments(t *testing.T) {
 	now := time.Now()
 	supersededDocID := createTestDocument(t, pool, supersededName, "1.0", true, "Superseded doc text", &now)
 
-	docs, err := service.GetActiveDocuments(ctx)
+	docs, err := service.getActiveDocuments(ctx)
 	if err != nil {
 		t.Fatalf("GetActiveDocuments failed: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestGetDocumentByID(t *testing.T) {
 	docID := createTestDocument(t, pool, docName, "1.0", true, "Document by ID text", nil)
 
 	// Valid ID -> returns doc
-	doc, err := service.GetDocumentByID(ctx, docID)
+	doc, err := service.getDocumentByID(ctx, docID)
 	if err != nil {
 		t.Fatalf("GetDocumentByID failed for valid ID: %v", err)
 	}
@@ -131,23 +131,23 @@ func TestGetDocumentByID(t *testing.T) {
 		t.Errorf("expected doc Name %q, got %q", docName, doc.Name)
 	}
 
-	// Invalid ID (<= 0) -> returns error wrapping ErrInvalidID
-	_, err = service.GetDocumentByID(ctx, 0)
+	// Invalid ID (<= 0) -> returns error wrapping errInvalidID
+	_, err = service.getDocumentByID(ctx, 0)
 	if err == nil {
-		t.Errorf("GetDocumentByID(0) succeeded, expected ErrInvalidID")
-	} else if !errors.Is(err, ErrInvalidID) {
-		t.Errorf("GetDocumentByID(0) expected error wrapping ErrInvalidID, got: %v", err)
+		t.Errorf("GetDocumentByID(0) succeeded, expected errInvalidID")
+	} else if !errors.Is(err, errInvalidID) {
+		t.Errorf("GetDocumentByID(0) expected error wrapping errInvalidID, got: %v", err)
 	}
 
-	_, err = service.GetDocumentByID(ctx, -10)
+	_, err = service.getDocumentByID(ctx, -10)
 	if err == nil {
-		t.Errorf("GetDocumentByID(-10) succeeded, expected ErrInvalidID")
-	} else if !errors.Is(err, ErrInvalidID) {
-		t.Errorf("GetDocumentByID(-10) expected error wrapping ErrInvalidID, got: %v", err)
+		t.Errorf("GetDocumentByID(-10) succeeded, expected errInvalidID")
+	} else if !errors.Is(err, errInvalidID) {
+		t.Errorf("GetDocumentByID(-10) expected error wrapping errInvalidID, got: %v", err)
 	}
 
 	// Non-existent ID -> returns error wrapping storage.ErrNotFound
-	_, err = service.GetDocumentByID(ctx, 999999999)
+	_, err = service.getDocumentByID(ctx, 999999999)
 	if err == nil {
 		t.Errorf("GetDocumentByID(nonExistent) succeeded, expected error")
 	} else if !errors.Is(err, storage.ErrNotFound) {
@@ -171,7 +171,7 @@ func TestGetActiveDocumentByName(t *testing.T) {
 	createTestDocument(t, pool, supersededName, "1.0", true, "Superseded by name text", &now)
 
 	// Active doc name -> returns doc
-	doc, err := service.GetActiveDocumentByName(ctx, activeName)
+	doc, err := service.getActiveDocumentByName(ctx, activeName)
 	if err != nil {
 		t.Fatalf("GetActiveDocumentByName failed for active doc: %v", err)
 	}
@@ -183,24 +183,24 @@ func TestGetActiveDocumentByName(t *testing.T) {
 	}
 
 	// Superseded doc name -> returns error
-	_, err = service.GetActiveDocumentByName(ctx, supersededName)
+	_, err = service.getActiveDocumentByName(ctx, supersededName)
 	if err == nil {
 		t.Errorf("GetActiveDocumentByName succeeded for superseded doc, expected error")
 	}
 
-	// Empty/whitespace name -> returns error wrapping ErrDocumentNotFound
-	_, err = service.GetActiveDocumentByName(ctx, "")
+	// Empty/whitespace name -> returns error wrapping errDocumentNotFound
+	_, err = service.getActiveDocumentByName(ctx, "")
 	if err == nil {
-		t.Errorf("GetActiveDocumentByName(\"\") succeeded, expected ErrDocumentNotFound")
-	} else if !errors.Is(err, ErrDocumentNotFound) {
-		t.Errorf("GetActiveDocumentByName(\"\") expected ErrDocumentNotFound, got: %v", err)
+		t.Errorf("GetActiveDocumentByName(\"\") succeeded, expected errDocumentNotFound")
+	} else if !errors.Is(err, errDocumentNotFound) {
+		t.Errorf("GetActiveDocumentByName(\"\") expected errDocumentNotFound, got: %v", err)
 	}
 
-	_, err = service.GetActiveDocumentByName(ctx, "   ")
+	_, err = service.getActiveDocumentByName(ctx, "   ")
 	if err == nil {
-		t.Errorf("GetActiveDocumentByName(\"   \") succeeded, expected ErrDocumentNotFound")
-	} else if !errors.Is(err, ErrDocumentNotFound) {
-		t.Errorf("GetActiveDocumentByName(\"   \") expected ErrDocumentNotFound, got: %v", err)
+		t.Errorf("GetActiveDocumentByName(\"   \") succeeded, expected errDocumentNotFound")
+	} else if !errors.Is(err, errDocumentNotFound) {
+		t.Errorf("GetActiveDocumentByName(\"   \") expected errDocumentNotFound, got: %v", err)
 	}
 }
 
@@ -216,7 +216,7 @@ func TestCreateConsent_And_GetConsents(t *testing.T) {
 	docID := createTestDocument(t, pool, docName, "1.0", true, "Consent document text", nil)
 
 	// service.CreateConsent(ctx, uid, docID) -> returns UserConsent
-	consent, err := service.CreateConsent(ctx, uid, docID)
+	consent, err := service.createConsent(ctx, uid, docID)
 	if err != nil {
 		t.Fatalf("CreateConsent failed: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestCreateConsent_And_GetConsents(t *testing.T) {
 
 	// Re-signing (CreateConsent again) -> succeeds and updates timestamp (idempotent / upsert)
 	time.Sleep(10 * time.Millisecond)
-	consent2, err := service.CreateConsent(ctx, uid, docID)
+	consent2, err := service.createConsent(ctx, uid, docID)
 	if err != nil {
 		t.Fatalf("re-signing CreateConsent failed: %v", err)
 	}
@@ -240,36 +240,36 @@ func TestCreateConsent_And_GetConsents(t *testing.T) {
 		t.Errorf("re-signing returned unexpected consent: %+v", consent2)
 	}
 
-	// Invalid docID (<= 0) -> returns error wrapping ErrMissingDocumentID
-	_, err = service.CreateConsent(ctx, uid, 0)
+	// Invalid docID (<= 0) -> returns error wrapping errMissingDocumentID
+	_, err = service.createConsent(ctx, uid, 0)
 	if err == nil {
-		t.Errorf("CreateConsent(docID=0) succeeded, expected ErrMissingDocumentID")
-	} else if !errors.Is(err, ErrMissingDocumentID) {
-		t.Errorf("CreateConsent(docID=0) expected ErrMissingDocumentID, got: %v", err)
+		t.Errorf("CreateConsent(docID=0) succeeded, expected errMissingDocumentID")
+	} else if !errors.Is(err, errMissingDocumentID) {
+		t.Errorf("CreateConsent(docID=0) expected errMissingDocumentID, got: %v", err)
 	}
 
-	_, err = service.CreateConsent(ctx, uid, -1)
+	_, err = service.createConsent(ctx, uid, -1)
 	if err == nil {
-		t.Errorf("CreateConsent(docID=-1) succeeded, expected ErrMissingDocumentID")
-	} else if !errors.Is(err, ErrMissingDocumentID) {
-		t.Errorf("CreateConsent(docID=-1) expected ErrMissingDocumentID, got: %v", err)
+		t.Errorf("CreateConsent(docID=-1) succeeded, expected errMissingDocumentID")
+	} else if !errors.Is(err, errMissingDocumentID) {
+		t.Errorf("CreateConsent(docID=-1) expected errMissingDocumentID, got: %v", err)
 	}
 
 	// Non-existent docID -> returns error
-	_, err = service.CreateConsent(ctx, uid, 999999999)
+	_, err = service.createConsent(ctx, uid, 999999999)
 	if err == nil {
 		t.Errorf("CreateConsent(nonExistentDocID) succeeded, expected error")
 	}
 
 	// Non-existent user -> returns error (foreign key violation)
 	nonExistentUID := uuid.New()
-	_, err = service.CreateConsent(ctx, nonExistentUID, docID)
+	_, err = service.createConsent(ctx, nonExistentUID, docID)
 	if err == nil {
 		t.Errorf("CreateConsent(nonExistentUser) succeeded, expected error")
 	}
 
 	// service.GetUserConsents(ctx, uid) -> returns list containing the consent
-	consents, err := service.GetUserConsents(ctx, uid)
+	consents, err := service.getUserConsents(ctx, uid)
 	if err != nil {
 		t.Fatalf("GetUserConsents failed: %v", err)
 	}
@@ -284,7 +284,7 @@ func TestCreateConsent_And_GetConsents(t *testing.T) {
 	}
 
 	// service.GetConsentByDocumentID(ctx, docID, uid) -> returns the consent
-	docConsent, err := service.GetConsentByDocumentID(ctx, docID, uid)
+	docConsent, err := service.getConsentByDocumentID(ctx, docID, uid)
 	if err != nil {
 		t.Fatalf("GetConsentByDocumentID failed: %v", err)
 	}
@@ -293,7 +293,7 @@ func TestCreateConsent_And_GetConsents(t *testing.T) {
 	}
 
 	// service.GetConsentByDocumentID(ctx, docID, nonExistentUID) -> returns error
-	_, err = service.GetConsentByDocumentID(ctx, docID, nonExistentUID)
+	_, err = service.getConsentByDocumentID(ctx, docID, nonExistentUID)
 	if err == nil {
 		t.Errorf("GetConsentByDocumentID with non-existent user succeeded, expected error")
 	}
