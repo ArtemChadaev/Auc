@@ -12,11 +12,9 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx/middleware"
 	"github.com/ArtemChadaev/Auction/internal/addon/logger"
+	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
 	"github.com/ArtemChadaev/Auction/internal/addon/valkey"
-	"github.com/ArtemChadaev/Auction/internal/documents"
-	"github.com/ArtemChadaev/Auction/internal/item"
-	"github.com/ArtemChadaev/Auction/internal/lot"
 	"github.com/ArtemChadaev/Auction/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justinas/alice"
@@ -53,20 +51,21 @@ func main() {
 		slog.Error("main.db", "error", err)
 		return
 	}
+	//TODO: норм ошибка
 	defer pool.Close()
 
 	// s3 global (items)
-	globalS3, err := storageS3.NewClient(ctx, storageS3.Config{
-		Endpoint:  cfg.Cfg.Endpoint,
-		Region:    cfg.Cfg.Region,
-		AccessKey: cfg.Cfg.GlobalAccessKey,
-		SecretKey: cfg.Cfg.GlobalSecretKey,
-		Bucket:    cfg.Cfg.GlobalBucket,
-	})
-	if err != nil {
-		slog.Error("main.s3.global", "error", err)
-		return
-	}
+	//globalS3, err := storageS3.NewClient(ctx, storageS3.Config{
+	//	Endpoint:  cfg.Cfg.Endpoint,
+	//	Region:    cfg.Cfg.Region,
+	//	AccessKey: cfg.Cfg.GlobalAccessKey,
+	//	SecretKey: cfg.Cfg.GlobalSecretKey,
+	//	Bucket:    cfg.Cfg.GlobalBucket,
+	//})
+	//if err != nil {
+	//	slog.Error("main.s3.global", "error", err)
+	//	return
+	//}
 
 	// s3 photos (user avatar, lot photos)
 	photosS3, err := storageS3.NewClient(ctx, storageS3.Config{
@@ -91,22 +90,22 @@ func main() {
 		slog.Error("main.valkey", "error", err)
 		return
 	}
+	//TODO: норм ошибка
 	defer func() {
 		_ = vk.Close()
 	}()
 
-	// violation exporter (периодическая выгрузка нарушений из Redis в PostgreSQL и S3)
-	violationExporter := middleware.NewViolationExporter(vk, pool, globalS3, 10*time.Minute)
-	go violationExporter.Start(ctx)
+	// manager
+	manager := storage.NewManager(pool)
 
 	// http
 	mux := http.NewServeMux()
-	globalChain := alice.New(middleware.Logger, middleware.GlobalRateLimit(vk, 300, 100), middleware.MaxBodySize(5<<20))
-	authChain := alice.New(middleware.AuthAccessToken(vk, pool), middleware.Idempotency(vk))
-	adminChain := alice.New(middleware.AuthAdmin(vk, pool), middleware.Idempotency(vk))
+	globalChain := alice.New(middleware.Logger, middleware.MaxBodySize(5<<20))
+	authChain := alice.New(middleware.AuthAccessToken(vk, pool))
+	adminChain := alice.New(middleware.AuthAdmin(vk, pool))
 
 	// user
-	userService := user.NewService(user.NewRepo(pool), pool, photosS3, vk)
+	userService := user.NewService(user.NewRepo(manager), pool, photosS3, vk)
 	if err = userService.CreateAdmin("Admin", cfg.Cfg.AdminEmail, cfg.Cfg.AdminPassword); err != nil {
 		slog.Error("main.user", "error", err)
 		return
@@ -116,24 +115,15 @@ func main() {
 	mux.Handle("/api/user/", http.StripPrefix("/api/user", userHandler.RoutesUser(authChain, adminChain)))
 
 	// item
-	itemService := item.NewService(pool, globalS3, item.NewRepo(pool), vk)
-	go itemService.RecoverPendingUploads(ctx)
-	itemHandler := item.NewHandler(itemService)
-	mux.Handle("/api/upload/", http.StripPrefix("/api/upload", itemHandler.RouterUpload(authChain)))
-	mux.Handle("/api/item/", http.StripPrefix("/api/item", itemHandler.RouterItem(authChain, adminChain)))
-
-	// doc
-	docHandler := documents.NewHandler(documents.NewService(documents.NewRepo(pool)))
-	mux.Handle("/api/document/", http.StripPrefix("/api/document", docHandler.Routes(authChain)))
+	//itemHandler := item.NewHandler(item.NewService(pool, globalS3, item.NewRepo(pool), vk))
+	//mux.Handle("/api/upload/", http.StripPrefix("/api/upload", itemHandler.RouterUpload(authChain)))
+	//mux.Handle("/api/item/", http.StripPrefix("/api/item", itemHandler.RouterItem(authChain, adminChain)))
 
 	// lot
-	lotService := lot.NewService(lot.NewRepo(pool), pool, photosS3, vk)
-	go lotService.FinishLots(ctx)
-	go lotService.ModerateLots(ctx)
-	go lotService.CleanExpiredLotPhotos(ctx)
-	lotHandler := lot.NewHandler(lotService)
-	mux.Handle("/api/lot/", http.StripPrefix("/api/lot", lotHandler.RouterLot(authChain, adminChain)))
-	mux.Handle("/api/bid/", http.StripPrefix("/api/bid", lotHandler.RouterBid(authChain)))
+	//lotService := lot.NewService(lot.NewRepo(pool), pool, photosS3, vk)
+	//lotHandler := lot.NewHandler(lotService)
+	//mux.Handle("/api/lot/", http.StripPrefix("/api/lot", lotHandler.RouterLot(authChain, adminChain)))
+	//mux.Handle("/api/bid/", http.StripPrefix("/api/bid", lotHandler.RouterBid(authChain)))
 
 	srv := &http.Server{
 		Addr:              ":8080",
@@ -151,4 +141,5 @@ func main() {
 	}()
 
 	<-ctx.Done()
+	//TODO: плавное завершение работы
 }
