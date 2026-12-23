@@ -15,8 +15,9 @@ create table  users (
     balance bigint not null default 0,
     hold bigint not null default 0 constraint users_hold_positive check (hold >= 0),
     created_at timestamptz not null default now(),
-    role text not null default 'user' check (role in ('user', 'admin'))
-    constraint users_balance_greater_hold check (balance >= hold)
+    role text not null default 'user' check (role in ('user', 'admin')),
+    constraint users_balance_greater_hold check (balance >= hold),
+    constraint users_hold_greater_zero check (hold >= 0)
 );
 
 create unique index users_email on users (email) where deleted_at is null;

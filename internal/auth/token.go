@@ -1,4 +1,4 @@
-package user
+package auth
 
 import (
 	"crypto/rand"
@@ -40,6 +40,21 @@ func keyFunc() jwt.Keyfunc {
 	return func(_ *jwt.Token) (any, error) { return []byte(cfg.Cfg.JwtSecret), nil }
 }
 
+func createTokens(email string, uid uuid.UUID, role string) (tokens, error) {
+	var tokens tokens
+	var err error
+	tokens.accessToken, err = generateAccessToken(email, uid, role)
+	if err != nil {
+		return tokens, fmt.Errorf("user.createTokens: %w", err)
+	}
+	rt := make([]byte, 32)
+	if _, err = rand.Read(rt); err != nil {
+		return tokens, fmt.Errorf("user.createTokens: %v", apperr.NewAppError(err, 4))
+	}
+	tokens.refreshToken = hex.EncodeToString(rt)
+	return tokens, nil
+}
+
 // VerifyAccessToken проверяет на валидность и возвращает uid, роль пользователя и ошибку
 func VerifyAccessToken(accessToken string) (uuid.UUID, string, error) {
 	token, err := jwt.Parse(
@@ -66,19 +81,4 @@ func VerifyAccessToken(accessToken string) (uuid.UUID, string, error) {
 		return uuid.Nil(), "", fmt.Errorf("user.VerifyAccessToken: %v", apperr.NewAppError(err, 4))
 	}
 	return uid, claims["role"].(string), nil
-}
-
-func createTokens(email string, uid uuid.UUID, role string) (tokens, error) {
-	var tokens tokens
-	var err error
-	tokens.accessToken, err = generateAccessToken(email, uid, role)
-	if err != nil {
-		return tokens, fmt.Errorf("user.createTokens: %w", err)
-	}
-	rt := make([]byte, 32)
-	if _, err = rand.Read(rt); err != nil {
-		return tokens, fmt.Errorf("user.createTokens: %v", apperr.NewAppError(err, 4))
-	}
-	tokens.refreshToken = hex.EncodeToString(rt)
-	return tokens, nil
 }

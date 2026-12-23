@@ -13,8 +13,8 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx/middleware"
 	"github.com/ArtemChadaev/Auction/internal/addon/logger"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
-	"github.com/ArtemChadaev/Auction/internal/addon/storageS3"
 	"github.com/ArtemChadaev/Auction/internal/addon/valkey"
+	"github.com/ArtemChadaev/Auction/internal/auth"
 	"github.com/ArtemChadaev/Auction/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justinas/alice"
@@ -34,6 +34,7 @@ func main() {
 	logger.Init()
 	if err := cfg.Init(); err != nil {
 		slog.Error("main.config", "error", err)
+		os.Exit(1)
 		return
 	}
 
@@ -45,10 +46,12 @@ func main() {
 	pool, err := pgxpool.New(ctx, "postgresql://"+cfg.Cfg.NameDB+":"+cfg.Cfg.PasswordDB+"@"+cfg.Cfg.HostDB+":"+cfg.Cfg.PortDB+"/db")
 	if err != nil {
 		slog.Error("main.db", "error", err)
+		os.Exit(1)
 		return
 	}
 	if err = pool.Ping(ctx); err != nil {
 		slog.Error("main.db", "error", err)
+		os.Exit(1)
 		return
 	}
 	//TODO: норм ошибка
@@ -68,17 +71,18 @@ func main() {
 	//}
 
 	// s3 photos (user avatar, lot photos)
-	photosS3, err := storageS3.NewClient(ctx, storageS3.Config{
-		Endpoint:  cfg.Cfg.Endpoint,
-		Region:    cfg.Cfg.Region,
-		AccessKey: cfg.Cfg.PhotosAucAccessKey,
-		SecretKey: cfg.Cfg.PhotosSecretKey,
-		Bucket:    cfg.Cfg.PhotosBucket,
-	})
-	if err != nil {
-		slog.Error("main.s3.photos", "error", err)
-		return
-	}
+	//photosS3, err := storageS3.NewClient(ctx, storageS3.Config{
+	//	Endpoint:  cfg.Cfg.Endpoint,
+	//	Region:    cfg.Cfg.Region,
+	//	AccessKey: cfg.Cfg.PhotosAucAccessKey,
+	//	SecretKey: cfg.Cfg.PhotosSecretKey,
+	//	Bucket:    cfg.Cfg.PhotosBucket,
+	//})
+	//if err != nil {
+	//	slog.Error("main.s3.photos", "error", err)
+	//	os.Exit(1)
+	//	return
+	//}
 
 	// valkey
 	vk, err := valkey.NewClient(ctx, valkey.Config{
@@ -88,6 +92,7 @@ func main() {
 	})
 	if err != nil {
 		slog.Error("main.valkey", "error", err)
+		os.Exit(1)
 		return
 	}
 	//TODO: норм ошибка
@@ -102,18 +107,24 @@ func main() {
 	mux := http.NewServeMux()
 	globalChain := alice.New(middleware.Logger, middleware.MaxBodySize(5<<20))
 	authChain := alice.New(middleware.AuthAccessToken(vk, pool))
-	adminChain := alice.New(middleware.AuthAdmin(vk, pool))
+	// adminChain := alice.New(middleware.AuthAdmin(vk, pool))
 
 	// user
-	userService := user.NewService(user.NewRepo(manager), pool, photosS3, vk)
-	if err = userService.CreateAdmin("Admin", cfg.Cfg.AdminEmail, cfg.Cfg.AdminPassword); err != nil {
+	userRepo := user.NewRepo(manager)
+	userService := user.NewService(userRepo)
+	userHandler := user.NewHandler(userService)
+	mux.Handle("/api/user/", http.StripPrefix("/api/user", userHandler.Router(authChain)))
+
+	//auth
+	authRepo := auth.NewRepo(manager)
+	authService := auth.NewService(manager, authRepo, userRepo)
+	if err = authService.CreateAdmin("Admin", cfg.Cfg.AdminEmail, cfg.Cfg.AdminPassword); err != nil {
 		slog.Error("main.user", "error", err)
+		os.Exit(1)
 		return
 	}
-	userHandler := user.NewHandler(userService)
-	mux.Handle("/api/auth/", http.StripPrefix("/api/auth", userHandler.RoutesAuth(authChain)))
-	mux.Handle("/api/user/", http.StripPrefix("/api/user", userHandler.RoutesUser(authChain, adminChain)))
-
+	authHandler := auth.NewHandler(authService)
+	mux.Handle("/api/auth/", http.StripPrefix("/api/auth", authHandler.Router(authChain)))
 	// item
 	//itemHandler := item.NewHandler(item.NewService(pool, globalS3, item.NewRepo(pool), vk))
 	//mux.Handle("/api/upload/", http.StripPrefix("/api/upload", itemHandler.RouterUpload(authChain)))

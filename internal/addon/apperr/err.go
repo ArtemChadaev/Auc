@@ -32,7 +32,7 @@ func NewAppErrorString(err string, level slog.Level) *AppError {
 	return &AppError{Err: errors.New(err), Level: level}
 }
 
-// Log Выводит в логи ошибку приложения смотря на её уровень
+// Log Выводит в логи ошибку приложения смотря на её уровень, msg -> или описание ошибки (при main/other) или название пакета
 func Log(ctx context.Context, msg string, err error, args ...any) {
 	logger := slog.Default()
 

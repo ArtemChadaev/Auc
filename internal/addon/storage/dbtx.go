@@ -101,6 +101,8 @@ var (
 	ErrDB          = apperr.NewAppErrorString("database error", 8)
 )
 
+//TODO: Добавить panic
+
 // ErrRepo маппинг ошибок БД в ошибки приложения (apperr)
 func ErrRepo(err error) error {
 	if err == nil {
@@ -110,10 +112,10 @@ func ErrRepo(err error) error {
 		return fmt.Errorf("storage.ErrRepo: %w", err)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("storage.ErrRepo: %w: %v", ErrNotFound, err)
+		return fmt.Errorf("storage.ErrRepo: %w: %w", ErrNotFound, err)
 	}
 	if errors.Is(err, pgx.ErrTooManyRows) {
-		return fmt.Errorf("storage.ErrRepo: %w: %v", ErrTooManyRows, err)
+		return fmt.Errorf("storage.ErrRepo: %w: %w", ErrTooManyRows, err)
 	}
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.Code {
