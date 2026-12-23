@@ -9,7 +9,6 @@ create table s3 (
 create table  users (
     id uuid primary key default uuidv7(),
     name text not null,
-    avatar_id uuid references s3(id),
     email text not null constraint users_email_lower check (email = lower(email)),
     password_hash text not null,
     deleted_at timestamptz default null,
@@ -20,7 +19,7 @@ create table  users (
     constraint users_balance_greater_hold check (balance >= hold)
 );
 
-create unique index users_email_lower_key on users (lower(email)) where deleted_at is null;
+create unique index users_email on users (email) where deleted_at is null;
 
 create table user_sessions (
     id bigint generated always as identity primary key,
@@ -28,8 +27,7 @@ create table user_sessions (
     refresh_token_hash bytea not null unique constraint user_sessions_64 check (octet_length(refresh_token_hash) = 32),
     created_at timestamptz not null default now(),
     expires_at timestamptz not null,
-    revoked_at timestamptz default null,
-    device jsonb default '{}'::jsonb
+    revoked_at timestamptz default null
 );
 
 create index user_sessions_allow on user_sessions (user_id) WHERE revoked_at is null;
@@ -79,8 +77,8 @@ create index idx_lots_seller_status on lots (seller_id, status);
 create table  ledger_entries (
     id bigint generated always as identity primary key,
     user_id uuid not null references users(id),
-    amount int not null constraint amount_not_null check (amount <> 0),
-    balance_after int not null constraint balance_after_greater_zero check (balance_after >= 0),
+    amount bigint not null constraint amount_not_null check (amount <> 0),
+    balance_after bigint not null constraint balance_after_greater_zero check (balance_after >= 0),
     type text not null constraint type_is check (type in ('top_up', 'payout_of_winnings', 'transfer_to_seller')),
     lot_id bigint default null references lots(id),
     created_at timestamptz not null default now()
