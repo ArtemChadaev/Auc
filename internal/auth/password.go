@@ -1,77 +1,170 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
 	"golang.org/x/crypto/argon2"
 )
 
-//TODO: Перелеоать
-/*
-
 const (
-	saltLength  uint32 = 16
-	argonTime   uint32 = 2         // для 19 MiB (или 1 для 46–64 MiB)
-	memory      uint32 = 19 * 1024 // 19 MiB; при желании оставь 46*1024 или 64*1024
-	parallelism uint8  = 1
-	keyLength   uint32 = 32
+	saltLength  = 16
+	argonTime   = 2
+	memory      = 19 * 1024
+	parallelism = 1
+	keyLength   = 32
 
 	maxPasswordBytes    = 128
 	maxConcurrentHashes = 4
 )
 
 var (
-	argonSem = make(chan struct{}, maxConcurrentHashes)
+	errCorruptedHash = apperr.NewAppErrorString("Corrupted password hash", 8)
 
-	ErrInvalidPassword    = apperr.NewAppErrorString("invalid password", -4)
-	ErrInvalidCredentials = apperr.NewAppErrorString("invalid credentials", -4)
-	ErrCorruptedHash      = apperr.NewAppErrorString("corrupted password hash", 8)
+	argonSum     = make(chan struct{}, maxConcurrentHashes) // размер одновременных задач
+	argonWaiting atomic.Int64                               // Количество ждущих проверку пароля
+	argonDone    atomic.Int64                               // Количество отмененных операций
 )
 
-func createPassword(ctx context.Context, password string) (string, error) {
-	if len(password) == 0 || len(password) > maxPasswordBytes {
-		return "", fmt.Errorf("userService.createPassword: %w", ErrInvalidPassword)
+// queue ставит задачи пароля в очередь при большом излишке, логирует, используется с defer exitQueue()
+func queue(ctx context.Context) error {
+	// Проверяем если есть место то сразу же и выполняем проверку
+	select {
+	case argonSum <- struct{}{}:
+		return nil
+	default:
 	}
 
-	salt := make([]byte, saltLength)
-	if _, err := rand.Read(salt); err != nil {
-		return "", fmt.Errorf("userService.createPassword: %w", apperr.NewAppError(err, 8))
+	// Если места нет, пишем что ждём, проверяем сколько ждущих, если много -> выносим в лог
+	if argonWaiting.Add(1) > 10 {
+		slog.Info("password", slog.Int64("argonWaiting", argonWaiting.Load()), slog.Int64("argonDone", argonDone.Load()))
 	}
+	defer argonWaiting.Add(-1)
 
-	if err := acquireArgonSlot(ctx); err != nil {
-		return "", fmt.Errorf("userService.createPassword: %w", err)
+	// И ждём пока освободится место, или выход по контексту
+	select {
+	case argonSum <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			argonDone.Add(1)
+		}
+		return fmt.Errorf("password: queue: %w", ctx.Err())
 	}
-	defer releaseArgonSlot()
-
-	hash := argon2.IDKey([]byte(password), salt, argonTime, memory, parallelism, keyLength)
-
-	b64Salt := base64.RawStdEncoding.EncodeToString(salt)
-	b64Hash := base64.RawStdEncoding.EncodeToString(hash)
-
-	return fmt.Sprintf(
-		"$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
-		argon2.Version, memory, argonTime, parallelism, b64Salt, b64Hash,
-	), nil
 }
 
-func checkPassword(ctx context.Context, passHash, password string) error {
-	if len(password) == 0 || len(password) > maxPasswordBytes {
-		return fmt.Errorf("userService.checkPassword: %w", ErrInvalidCredentials)
+// exitQueue освобождает очередь
+func exitQueue() {
+	<-argonSum
+}
+
+// ReportResetArgonDone раз в 24 логирует argonDone и обнуляет, отсчёт начинается через firstLog
+func ReportResetArgonDone(ctx context.Context, firstLog time.Duration) {
+	report := func() {
+		slog.Info("password", slog.Int64("argonDone", argonDone.Swap(0)))
+		return
 	}
 
-	parts := strings.Split(passHash, "$")
+	t := time.NewTimer(firstLog)
+	select {
+	case <-ctx.Done():
+		return
+	case <-t.C:
+		report()
+	}
+
+	timer := time.NewTicker(24 * time.Hour)
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			report()
+			return
+		case <-timer.C:
+			report()
+		}
+	}
+
+}
+
+// checkLen проверка только размера, для verifyPassword
+func checkLen(p string) error {
+	if len(p) == 0 || len(p) > maxPasswordBytes {
+		return apperr.NewAppErrorString("password length must be between 0 and 128", -4)
+	}
+	return nil
+}
+
+// check проверка что пароль подходит под все нынешние условия
+func check(p string) error {
+	if err := checkLen(p); err != nil {
+		return err
+	}
+	// Проверка на нужные символы
+	for _, r := range p {
+		if r < 33 || r > 126 {
+			return apperr.NewAppErrorString("ASCII", -4)
+		}
+	}
+	return nil
+}
+
+// createPassword смотрим пароль и если он подходит под все условия, возвращает зашифрованный пароль
+func createPassword(ctx context.Context, p string) (string, error) {
+	if err := check(p); err != nil {
+		return "", err
+	}
+
+	if err := queue(ctx); err != nil {
+		return "", err
+	}
+	defer exitQueue()
+
+	salt := make([]byte, saltLength)
+	_, err := rand.Read(salt)
+	if err != nil {
+		return "", fmt.Errorf(`password: %w`, apperr.NewAppError(err, 4))
+	}
+
+	hash := argon2.IDKey([]byte(p), salt, argonTime, memory, parallelism, keyLength)
+
+	b64Salt := base64.RawStdEncoding.EncodeToString(salt)
+	b64PassHash := base64.RawStdEncoding.EncodeToString(hash)
+
+	pass := fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
+		argon2.Version, memory, argonTime, parallelism, b64Salt, b64PassHash)
+	return pass, nil
+}
+
+// verifyPassword проверка что входящий пароль до 129 символов и соответствует хешу
+func verifyPassword(ctx context.Context, pHash, password string) (bool, error) {
+	if err := checkLen(password); err != nil {
+		return false, err
+	}
+
+	if err := queue(ctx); err != nil {
+		return false, err
+	}
+	defer exitQueue()
+
+	parts := strings.Split(pHash, "$")
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {
-		return fmt.Errorf("userService.checkPassword: %w", ErrCorruptedHash)
+		return false, fmt.Errorf("password: %w", errCorruptedHash)
 	}
 
 	var version int
 	if _, err := fmt.Sscanf(parts[2], "v=%d", &version); err != nil || version != argon2.Version {
-		return fmt.Errorf("userService.checkPassword: %w", ErrCorruptedHash)
+		return false, fmt.Errorf("password: %w", errCorruptedHash)
 	}
 
 	var (
@@ -80,90 +173,23 @@ func checkPassword(ctx context.Context, passHash, password string) error {
 		p   uint8
 	)
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &mem, &t, &p); err != nil || mem == 0 || t == 0 || p == 0 {
-		return fmt.Errorf("userService.checkPassword: %w", ErrCorruptedHash)
+		return false, fmt.Errorf("password: %w", errCorruptedHash)
 	}
 
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
 	if err != nil || len(salt) == 0 {
-		return fmt.Errorf("userService.checkPassword: %w", ErrCorruptedHash)
+		return false, fmt.Errorf("password.checkPassword: %w", errCorruptedHash)
 	}
 
 	expectedHash, err := base64.RawStdEncoding.DecodeString(parts[5])
 	if err != nil || len(expectedHash) == 0 {
-		return fmt.Errorf("userService.checkPassword: %w", ErrCorruptedHash)
+		return false, fmt.Errorf("password.checkPassword: %w", errCorruptedHash)
 	}
-
-	if err := acquireArgonSlot(ctx); err != nil {
-		return fmt.Errorf("userService.checkPassword: %w", err)
-	}
-	defer releaseArgonSlot()
 
 	actualHash := argon2.IDKey([]byte(password), salt, t, mem, p, uint32(len(expectedHash)))
+
 	if subtle.ConstantTimeCompare(actualHash, expectedHash) != 1 {
-		return fmt.Errorf("userService.checkPassword: %w", ErrInvalidCredentials)
+		return false, nil
 	}
-	return nil
-}
-
-func acquireArgonSlot(ctx context.Context) error {
-	select {
-	case argonSem <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func releaseArgonSlot() {
-	<-argonSem
-}
-*/
-
-const (
-	saltLength  = 16
-	argonTime   = 1
-	memory      = 64 * 1024
-	parallelism = 4
-	keyLength   = 32
-)
-
-var (
-	errInvalidPassword = apperr.NewAppErrorString("invalid password", -4)
-
-	errPassword = apperr.NewAppErrorString("password", 4)
-)
-
-func createPassword(password string) (string, error) {
-	salt := make([]byte, saltLength)
-	_, err := rand.Read(salt)
-	if err != nil {
-		return "", fmt.Errorf(`userService.createPassword: %w`, apperr.NewAppError(err, 4))
-	}
-	hash := argon2.IDKey([]byte(password), salt, argonTime, memory, parallelism, keyLength)
-	b64Salt := base64.RawStdEncoding.EncodeToString(salt)
-	b64PassHash := base64.RawStdEncoding.EncodeToString(hash)
-	pass := fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, memory, argonTime, parallelism, b64Salt, b64PassHash)
-	return pass, nil
-}
-
-func checkPassword(passHash, password string) error {
-	parts := strings.Split(passHash, "$")
-	if len(parts) != 6 {
-		return fmt.Errorf("userService.checkPassword: %w", errPassword)
-	}
-
-	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
-	if err != nil {
-		return fmt.Errorf("userService.checkPassword: %w", errPassword)
-	}
-	pass, err := base64.RawStdEncoding.DecodeString(parts[5])
-	if err != nil {
-		return fmt.Errorf("userService.checkPassword: %w", errPassword)
-	}
-	passDB := argon2.IDKey([]byte(password), salt, argonTime, memory, parallelism, keyLength)
-
-	if subtle.ConstantTimeCompare(passDB, pass) != 1 {
-		return errInvalidPassword
-	}
-	return nil
+	return true, nil
 }
