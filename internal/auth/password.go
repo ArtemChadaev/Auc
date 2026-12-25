@@ -99,7 +99,7 @@ func ReportResetArgonDone(ctx context.Context, firstLog time.Duration) {
 
 // checkLen проверка только размера, для verifyPassword
 func checkLen(p string) error {
-	if len(p) == 0 || len(p) > maxPasswordBytes {
+	if len(p) < 8 || len(p) > maxPasswordBytes {
 		return apperr.NewAppErrorString("password length must be between 0 and 128", -4)
 	}
 	return nil
