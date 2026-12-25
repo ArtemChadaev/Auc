@@ -13,7 +13,6 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/httpx/middleware"
 	"github.com/ArtemChadaev/Auction/internal/addon/logger"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
-	"github.com/ArtemChadaev/Auction/internal/addon/valkey"
 	"github.com/ArtemChadaev/Auction/internal/auth"
 	"github.com/ArtemChadaev/Auction/internal/user"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -57,57 +56,13 @@ func main() {
 	//TODO: норм ошибка
 	defer pool.Close()
 
-	// s3 global (items)
-	//globalS3, err := storageS3.NewClient(ctx, storageS3.Config{
-	//	Endpoint:  cfg.Cfg.Endpoint,
-	//	Region:    cfg.Cfg.Region,
-	//	AccessKey: cfg.Cfg.GlobalAccessKey,
-	//	SecretKey: cfg.Cfg.GlobalSecretKey,
-	//	Bucket:    cfg.Cfg.GlobalBucket,
-	//})
-	//if err != nil {
-	//	slog.Error("main.s3.global", "error", err)
-	//	return
-	//}
-
-	// s3 photos (user avatar, lot photos)
-	//photosS3, err := storageS3.NewClient(ctx, storageS3.Config{
-	//	Endpoint:  cfg.Cfg.Endpoint,
-	//	Region:    cfg.Cfg.Region,
-	//	AccessKey: cfg.Cfg.PhotosAucAccessKey,
-	//	SecretKey: cfg.Cfg.PhotosSecretKey,
-	//	Bucket:    cfg.Cfg.PhotosBucket,
-	//})
-	//if err != nil {
-	//	slog.Error("main.s3.photos", "error", err)
-	//	os.Exit(1)
-	//	return
-	//}
-
-	// valkey
-	vk, err := valkey.NewClient(ctx, valkey.Config{
-		Host:     cfg.Cfg.HostValkey,
-		Password: cfg.Cfg.PasswordValkey,
-		Port:     cfg.Cfg.PortValkey,
-	})
-	if err != nil {
-		slog.Error("main.valkey", "error", err)
-		os.Exit(1)
-		return
-	}
-	//TODO: норм ошибка
-	defer func() {
-		_ = vk.Close()
-	}()
-
 	// manager
 	manager := storage.NewManager(pool)
 
 	// http
 	mux := http.NewServeMux()
 	globalChain := alice.New(middleware.Logger, middleware.MaxBodySize(5<<20))
-	authChain := alice.New(middleware.AuthAccessToken(vk, pool))
-	// adminChain := alice.New(middleware.AuthAdmin(vk, pool))
+	authChain := alice.New() // TODO: пустой оставлю т.к. требуют, доделаю в ветке user
 
 	// user
 	userRepo := user.NewRepo(manager)
@@ -125,22 +80,13 @@ func main() {
 	}
 	authHandler := auth.NewHandler(authService)
 	mux.Handle("/api/auth/", http.StripPrefix("/api/auth", authHandler.Router(authChain)))
-	// item
-	//itemHandler := item.NewHandler(item.NewService(pool, globalS3, item.NewRepo(pool), vk))
-	//mux.Handle("/api/upload/", http.StripPrefix("/api/upload", itemHandler.RouterUpload(authChain)))
-	//mux.Handle("/api/item/", http.StripPrefix("/api/item", itemHandler.RouterItem(authChain, adminChain)))
-
-	// lot
-	//lotService := lot.NewService(lot.NewRepo(pool), pool, photosS3, vk)
-	//lotHandler := lot.NewHandler(lotService)
-	//mux.Handle("/api/lot/", http.StripPrefix("/api/lot", lotHandler.RouterLot(authChain, adminChain)))
-	//mux.Handle("/api/bid/", http.StripPrefix("/api/bid", lotHandler.RouterBid(authChain)))
 
 	srv := &http.Server{
 		Addr:              ":8080",
 		Handler:           globalChain.Then(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second, // TODO: При держании SSE для лота надо убрать или переделать
 	}
 
 	go func() {

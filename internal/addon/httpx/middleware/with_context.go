@@ -8,6 +8,7 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 )
 
+// Logger TODO: Дополнить при авторизации данными
 func Logger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
