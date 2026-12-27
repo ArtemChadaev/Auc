@@ -10,7 +10,6 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
-	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/user"
 )
@@ -31,24 +30,20 @@ type UserRepo interface {
 }
 
 type Service struct {
-	txManager TxManager
-	repo      *Repo
-	userRepo  UserRepo
-	tManager  TokenManager
-	config    cfg.AuthCfg
+	txManager  TxManager
+	repo       *Repo
+	userRepo   UserRepo
+	tManager   *TokenManager
+	refreshTTL time.Duration
 }
 
-func NewService(txManager TxManager, repo *Repo, userRepo UserRepo, config cfg.AuthCfg) *Service {
-	tManager := TokenManager{
-		jwtSecret: config.JwtSecret,
-		accessTTL: config.ExpiredAccessToken,
-	}
+func NewService(txManager TxManager, repo *Repo, userRepo UserRepo, tManager *TokenManager, refreshTTL time.Duration) *Service {
 	return &Service{
-		txManager: txManager,
-		repo:      repo,
-		userRepo:  userRepo,
-		tManager:  tManager,
-		config:    config,
+		txManager:  txManager,
+		repo:       repo,
+		userRepo:   userRepo,
+		tManager:   tManager,
+		refreshTTL: refreshTTL,
 	}
 }
 
@@ -78,7 +73,7 @@ func (s *Service) register(ctx context.Context, name, email, password string) (t
 
 	// Шифруем и заносим долгоживущий токен в бд
 	sha := sha256.Sum256([]byte(t.refreshToken))
-	if err = s.repo.createToken(ctx, uid, sha[:], s.config.ExpiredRefreshToken); err != nil {
+	if err = s.repo.createToken(ctx, uid, sha[:], s.refreshTTL); err != nil {
 		return t, fmt.Errorf("service.register: %w", err)
 	}
 
@@ -111,7 +106,7 @@ func (s *Service) login(ctx context.Context, email string, password string) (tok
 
 	// Скрываем refresh
 	sha := sha256.Sum256([]byte(t.refreshToken))
-	if err = s.repo.createToken(ctx, u.ID, sha[:], s.config.ExpiredRefreshToken); err != nil {
+	if err = s.repo.createToken(ctx, u.ID, sha[:], s.refreshTTL); err != nil {
 		return t, fmt.Errorf("service.login: %w", err)
 	}
 
@@ -146,7 +141,7 @@ func (s *Service) loginRefresh(ctx context.Context, refresh string) (tokens, err
 	// Если refreshToken закончится раньше чем через 7 дней
 	if userSession.ExpiresAt.Before(time.Now().UTC().Add(7 * 24 * time.Hour)) {
 		// То обноляем его на ExpiredRefreshToken дней
-		if userSession, err = s.repo.updateToken(ctx, sha[:], s.config.ExpiredRefreshToken); err != nil {
+		if userSession, err = s.repo.updateToken(ctx, sha[:], s.refreshTTL); err != nil {
 			return tokens{}, fmt.Errorf("service.loginRefresh: %w", err)
 		}
 	}

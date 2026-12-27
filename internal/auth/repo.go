@@ -31,7 +31,7 @@ func (r *Repo) register(ctx context.Context, uid uuid.UUID, name, email, passwor
 }
 
 func (r *Repo) createToken(ctx context.Context, uid uuid.UUID, refreshToken []byte, expRT time.Duration) error {
-	_, err := r.db.Executor(ctx).Exec(ctx, "INSERT INTO user_sessions(user_id, refresh_token_hash, expires_at) values ($1, $2, $3)", uid, refreshToken, time.Now().UTC().Add(expRT*time.Hour*24))
+	_, err := r.db.Executor(ctx).Exec(ctx, "INSERT INTO user_sessions(user_id, refresh_token_hash, expires_at) values ($1, $2, $3)", uid, refreshToken, time.Now().UTC().Add(expRT))
 	if err != nil {
 		return fmt.Errorf("repo.newToken: %w", storage.ErrRepo(err))
 	}
@@ -118,7 +118,7 @@ func (r *Repo) updateToken(ctx context.Context, refreshToken []byte, expRT time.
 		  AND expires_at > now() 
 		  AND expires_at - INTERVAL '7 days' < now()
 		  RETURNING id, user_id, refresh_token_hash, expires_at, revoked_at, created_at`,
-		time.Now().UTC().Add(expRT*time.Hour*24),
+		time.Now().UTC().Add(expRT),
 		refreshToken)
 	if err != nil {
 		return s, fmt.Errorf("repo.updateToken: %w", storage.ErrRepo(err))

@@ -53,7 +53,8 @@ func main() {
 	defer pool.Close()
 
 	// manager
-	manager := storage.NewManager(pool)
+	dbManager := storage.NewManager(pool)
+	tManager := auth.NewTokenManager(config.Auth.JwtSecret, config.Auth.ExpiredAccessToken)
 
 	// http
 	mux := http.NewServeMux()
@@ -61,14 +62,14 @@ func main() {
 	authChain := alice.New() // TODO: пустой оставлю т.к. требуют, доделаю в ветке user
 
 	// user
-	userRepo := user.NewRepo(manager)
+	userRepo := user.NewRepo(dbManager)
 	userService := user.NewService(userRepo)
 	userHandler := user.NewHandler(userService)
 	mux.Handle("/api/user/", http.StripPrefix("/api/user", userHandler.Router(authChain)))
 
 	//auth
-	authRepo := auth.NewRepo(manager)
-	authService := auth.NewService(manager, authRepo, userRepo, config.Auth)
+	authRepo := auth.NewRepo(dbManager)
+	authService := auth.NewService(dbManager, authRepo, userRepo, tManager, config.Auth.ExpiredRefreshToken)
 	if err = authService.CreateAdmin("Admin", config.AdminEmail, config.AdminPassword); err != nil {
 		slog.Error("main.user", "error", err)
 		os.Exit(1)
@@ -88,11 +89,13 @@ func main() {
 	go func() {
 		//TODO: Не уверен
 		if err = srv.ListenAndServe(); err != nil {
+			slog.Error("main.server", "error", err)
 			os.Exit(1)
 			return
 		}
 	}()
 
+	slog.Info("main start")
 	<-ctx.Done()
 	//TODO: плавное завершение работы
 }

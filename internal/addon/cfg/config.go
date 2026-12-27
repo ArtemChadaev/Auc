@@ -15,11 +15,11 @@ type Config struct {
 
 	DB DBCfg
 
-	Endpoint string `env:"ENDPOINT,required,notEmpty"`
-	Region   string `env:"REGION,required,notEmpty"`
+	//Endpoint string `env:"ENDPOINT,required,notEmpty"`
+	//Region   string `env:"REGION,required,notEmpty"`
 
-	Global BucketCfg `envPrefix:"GLOBAL_"`
-	Photos BucketCfg `envPrefix:"PHOTOS_"`
+	//Global BucketCfg `envPrefix:"GLOBAL_"`
+	//Photos BucketCfg `envPrefix:"PHOTOS_"`
 
 	//admin
 	AdminEmail    string `env:"ADMIN_EMAIL" envDefault:"1chadaevartem030806@gmail.com"`
@@ -34,7 +34,7 @@ type DBCfg struct {
 }
 
 type AuthCfg struct {
-	JwtSecret           []byte        `env:"JWT_SECRET,required,notEmpty"`
+	JwtSecret           string        `env:"JWT_SECRET,required,notEmpty"`
 	ExpiredRefreshToken time.Duration `env:"EXPIRED_REFRESH_TOKEN" envDefault:"14"` // в днях
 	ExpiredAccessToken  time.Duration `env:"EXPIRED_ACCESS_TOKEN" envDefault:"15"`  // в минутах
 }
