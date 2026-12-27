@@ -28,9 +28,6 @@ import (
 // @name Authorization
 // @description Введите токен авторизации в формате: Bearer {token}
 func main() {
-	// logger
-	logger.Init()
-
 	// config
 	config, err := cfg.Init()
 	if err != nil {
@@ -38,6 +35,9 @@ func main() {
 		os.Exit(1)
 		return
 	}
+
+	// logger
+	logger.Init(config)
 
 	// ctx
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

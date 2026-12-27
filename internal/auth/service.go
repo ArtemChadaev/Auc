@@ -137,8 +137,9 @@ func (s *Service) loginRefresh(ctx context.Context, refresh string) (tokens, err
 		return tokens{}, fmt.Errorf("service.loginRefresh: %w", err)
 	}
 	if u.DeletedAt != nil {
-		// TODO: panic
-		_ = s.repo.deleteAllSessions(ctx, userSession.UserID)
+		if err = s.repo.deleteAllSessions(ctx, userSession.UserID); err != nil {
+			apperr.Log(ctx, "auth", err)
+		}
 		return tokens{}, fmt.Errorf("service.loginRefresh: %w", errUserDeleted)
 	}
 

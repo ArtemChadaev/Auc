@@ -34,10 +34,13 @@ func (h ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 }
 
 // Init логирования (перезапись slog), со скрытием конф. данных
-func Init() {
+func Init(config cfg.Config) {
+	lvl := slog.LevelDebug
+	if config.Deploy {
+		lvl = slog.LevelInfo
+	}
 	opts := &slog.HandlerOptions{
-		//TODO: Вывести лвл в .env
-		Level:     slog.LevelDebug,
+		Level:     lvl,
 		AddSource: true,
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 			if a.Key == string(cfg.Email) {
