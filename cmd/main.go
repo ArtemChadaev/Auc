@@ -15,7 +15,6 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/auth"
 	"github.com/ArtemChadaev/Auction/internal/user"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justinas/alice"
 )
 
@@ -31,7 +30,10 @@ import (
 func main() {
 	// logger
 	logger.Init()
-	if err := cfg.Init(); err != nil {
+
+	// config
+	config, err := cfg.Init()
+	if err != nil {
 		slog.Error("main.config", "error", err)
 		os.Exit(1)
 		return
@@ -42,18 +44,12 @@ func main() {
 	defer stop()
 
 	// db
-	pool, err := pgxpool.New(ctx, "postgresql://"+cfg.Cfg.NameDB+":"+cfg.Cfg.PasswordDB+"@"+cfg.Cfg.HostDB+":"+cfg.Cfg.PortDB+"/db")
+	pool, err := storage.Init(ctx, config.DB)
 	if err != nil {
-		slog.Error("main.db", "error", err)
+		slog.Error("main.storage", "error", err)
 		os.Exit(1)
 		return
 	}
-	if err = pool.Ping(ctx); err != nil {
-		slog.Error("main.db", "error", err)
-		os.Exit(1)
-		return
-	}
-	//TODO: норм ошибка
 	defer pool.Close()
 
 	// manager
@@ -72,8 +68,8 @@ func main() {
 
 	//auth
 	authRepo := auth.NewRepo(manager)
-	authService := auth.NewService(manager, authRepo, userRepo)
-	if err = authService.CreateAdmin("Admin", cfg.Cfg.AdminEmail, cfg.Cfg.AdminPassword); err != nil {
+	authService := auth.NewService(manager, authRepo, userRepo, config.Auth)
+	if err = authService.CreateAdmin("Admin", config.AdminEmail, config.AdminPassword); err != nil {
 		slog.Error("main.user", "error", err)
 		os.Exit(1)
 		return

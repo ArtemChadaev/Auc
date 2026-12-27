@@ -34,13 +34,21 @@ type Service struct {
 	txManager TxManager
 	repo      *Repo
 	userRepo  UserRepo
+	tManager  TokenManager
+	config    cfg.AuthCfg
 }
 
-func NewService(txManager TxManager, repo *Repo, userRepo UserRepo) *Service {
+func NewService(txManager TxManager, repo *Repo, userRepo UserRepo, config cfg.AuthCfg) *Service {
+	tManager := TokenManager{
+		jwtSecret: config.JwtSecret,
+		accessTTL: config.ExpiredAccessToken,
+	}
 	return &Service{
 		txManager: txManager,
 		repo:      repo,
 		userRepo:  userRepo,
+		tManager:  tManager,
+		config:    config,
 	}
 }
 
@@ -63,14 +71,14 @@ func (s *Service) register(ctx context.Context, name, email, password string) (t
 	}
 
 	// Создаём ему пару токенов
-	t, err = createTokens(email, uid, "user")
+	t, err = s.tManager.createTokens(uid, "user")
 	if err != nil {
 		return t, fmt.Errorf("service.register: %w", err)
 	}
 
 	// Шифруем и заносим долгоживущий токен в бд
 	sha := sha256.Sum256([]byte(t.refreshToken))
-	if err = s.repo.createToken(ctx, uid, sha[:]); err != nil {
+	if err = s.repo.createToken(ctx, uid, sha[:], s.config.ExpiredRefreshToken); err != nil {
 		return t, fmt.Errorf("service.register: %w", err)
 	}
 
@@ -96,14 +104,14 @@ func (s *Service) login(ctx context.Context, email string, password string) (tok
 	}
 
 	// Создаём токены
-	t, err = createTokens(email, u.ID, u.Role)
+	t, err = s.tManager.createTokens(u.ID, u.Role)
 	if err != nil {
 		return t, fmt.Errorf("service.login: %w", err)
 	}
 
 	// Скрываем refresh
 	sha := sha256.Sum256([]byte(t.refreshToken))
-	if err = s.repo.createToken(ctx, u.ID, sha[:]); err != nil {
+	if err = s.repo.createToken(ctx, u.ID, sha[:], s.config.ExpiredRefreshToken); err != nil {
 		return t, fmt.Errorf("service.login: %w", err)
 	}
 
@@ -137,13 +145,13 @@ func (s *Service) loginRefresh(ctx context.Context, refresh string) (tokens, err
 	// Если refreshToken закончится раньше чем через 7 дней
 	if userSession.ExpiresAt.Before(time.Now().UTC().Add(7 * 24 * time.Hour)) {
 		// То обноляем его на ExpiredRefreshToken дней
-		if userSession, err = s.repo.updateToken(ctx, sha[:]); err != nil {
+		if userSession, err = s.repo.updateToken(ctx, sha[:], s.config.ExpiredRefreshToken); err != nil {
 			return tokens{}, fmt.Errorf("service.loginRefresh: %w", err)
 		}
 	}
 
 	// Создаём новый accessToken
-	accessToken, err := generateAccessToken(u.Email, userSession.UserID, u.Role)
+	accessToken, err := s.tManager.generateAccessToken(userSession.UserID, u.Role)
 	if err != nil {
 		return tokens{}, fmt.Errorf("service.loginRefresh: %w", err)
 	}
@@ -219,7 +227,7 @@ func (s *Service) CreateAdmin(name, email, password string) error {
 	defer cancel()
 
 	// Проверка есть ли пользователь
-	check, err := s.existsByEmail(ctx, cfg.Cfg.AdminEmail)
+	check, err := s.existsByEmail(ctx, email)
 	if check && err == nil {
 		return nil
 	}

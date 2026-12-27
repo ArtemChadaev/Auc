@@ -7,10 +7,23 @@ import (
 	"time"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Init TODO: Запускает и при необходимости перезапускает БД
+func Init(ctx context.Context, config cfg.DBCfg) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, "postgresql://"+config.NameDB+":"+config.PasswordDB+"@"+config.HostDB+":"+config.PortDB+"/db")
+	if err != nil {
+		return nil, err
+	}
+	if err = pool.Ping(ctx); err != nil {
+		return nil, err
+	}
+	return pool, nil
+}
 
 // DBTX интерфейс для выполнения sql запросов в или вне транзакции
 type DBTX interface {
@@ -100,8 +113,6 @@ var (
 	ErrTooManyRows = apperr.NewAppErrorString("too many rows", 8)
 	ErrDB          = apperr.NewAppErrorString("database error", 8)
 )
-
-//TODO: Добавить panic
 
 // ErrRepo маппинг ошибок БД в ошибки приложения (apperr)
 func ErrRepo(err error) error {
