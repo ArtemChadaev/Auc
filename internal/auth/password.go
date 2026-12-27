@@ -24,15 +24,16 @@ const (
 	keyLength   = 32
 
 	maxPasswordBytes    = 128
-	maxConcurrentHashes = 4
+	maxConcurrentHashes = 2
 )
 
 var (
 	errCorruptedHash = apperr.NewAppErrorString("Corrupted password hash", 8)
 
-	argonSum     = make(chan struct{}, maxConcurrentHashes) // размер одновременных задач
-	argonWaiting atomic.Int64                               // Количество ждущих проверку пароля
-	argonDone    atomic.Int64                               // Количество отмененных операций
+	argonSum        = make(chan struct{}, maxConcurrentHashes) // размер одновременных задач
+	argonWaiting    atomic.Int64                               // Количество ждущих проверку пароля
+	maxArgonWaiting atomic.Int64                               // Максимальное количество ждущих
+	argonDone       atomic.Int64                               // Количество отмененных операций
 )
 
 // queue ставит задачи пароля в очередь при большом излишке, логирует, используется с defer exitQueue()
@@ -44,11 +45,20 @@ func queue(ctx context.Context) error {
 	default:
 	}
 
-	// Если места нет, пишем что ждём, проверяем сколько ждущих, если много -> выносим в лог
-	if argonWaiting.Add(1) > 10 {
-		slog.Info("password", slog.Int64("argonWaiting", argonWaiting.Load()), slog.Int64("argonDone", argonDone.Load()))
-	}
+	// Если места нет, пишем что ждём
+	aWaiting := argonWaiting.Add(1)
 	defer argonWaiting.Add(-1)
+
+	// Перезаписываем максимум ждущих
+	for {
+		m := maxArgonWaiting.Load()
+		if aWaiting <= m {
+			break
+		}
+		if maxArgonWaiting.CompareAndSwap(m, aWaiting) {
+			break
+		}
+	}
 
 	// И ждём пока освободится место, или выход по контексту
 	select {
@@ -67,10 +77,11 @@ func exitQueue() {
 	<-argonSum
 }
 
-// ReportResetArgonDone раз в 24 логирует argonDone и обнуляет, отсчёт начинается через firstLog
+// ReportResetArgonDone логирует argonDone и maxArgonWaiting с обнулением
+// первый лог начинается через firstLog и после каждые 24 часа
 func ReportResetArgonDone(ctx context.Context, firstLog time.Duration) {
 	report := func() {
-		slog.Info("password", slog.Int64("argonDone", argonDone.Swap(0)))
+		slog.Info("password", slog.Int64("argonDone", argonDone.Swap(0)), slog.Int64("maxArgonWaiting", maxArgonWaiting.Swap(0)))
 		return
 	}
 

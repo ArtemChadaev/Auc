@@ -48,7 +48,7 @@ func (s *Service) register(ctx context.Context, name, email, password string) (t
 	var t tokens
 
 	// создаём пароль
-	pass, err := createPassword(password)
+	pass, err := createPassword(ctx, password)
 	if err != nil {
 		return t, fmt.Errorf(`service.register: %w`, err)
 	}
@@ -87,8 +87,12 @@ func (s *Service) login(ctx context.Context, email string, password string) (tok
 	}
 
 	// Проверяем пароль
-	if err = checkPassword(u.PasswordHash, password); err != nil {
+	ok, err := verifyPassword(ctx, u.PasswordHash, password)
+	if err != nil {
 		return t, fmt.Errorf("service.login: %w", err)
+	}
+	if !ok {
+		return t, fmt.Errorf("service.login: %w", errLogin)
 	}
 
 	// Создаём токены

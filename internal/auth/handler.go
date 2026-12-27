@@ -52,7 +52,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 			return
 		}
-		if errors.Is(err, errInvalidPassword) {
+		if errors.Is(err, errLogin) {
 			apperr.Log(r.Context(), "auth", fmt.Errorf("auth: handler.login: %w", err))
 			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 			return

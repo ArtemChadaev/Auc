@@ -10,6 +10,7 @@ import (
 var (
 	errUserDeleted    = apperr.NewAppErrorString("user account is deleted", -4)
 	errSessionRevoked = apperr.NewAppErrorString("session is revoked", -4)
+	errLogin          = apperr.NewAppErrorString("login failed", -4)
 )
 
 type session struct {
