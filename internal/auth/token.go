@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 	"uuid"
 
@@ -63,14 +64,17 @@ func (m *TokenManager) createTokens(uid uuid.UUID, role string) (tokens, error) 
 
 // VerifyAccessToken проверяет на валидность и возвращает uid, роль пользователя и ошибку
 func (m *TokenManager) VerifyAccessToken(accessToken string) (uuid.UUID, string, error) {
+	errInvalidToken := apperr.NewAppErrorString("invalid token", -4)
+	if strings.ContainsAny(accessToken, "\r\n") {
+		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", errInvalidToken)
+	}
+
 	token, err := jwt.Parse(
 		accessToken,
 		func(_ *jwt.Token) (any, error) { return m.jwtSecret, nil },
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Name}),
 		jwt.WithExpirationRequired(),
 	)
-
-	errInvalidToken := apperr.NewAppErrorString("invalid token", -4)
 
 	if err != nil {
 		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", errInvalidToken)
@@ -87,7 +91,7 @@ func (m *TokenManager) VerifyAccessToken(accessToken string) (uuid.UUID, string,
 		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", errInvalidToken)
 	}
 	uid, err := uuid.Parse(uidStr)
-	if err != nil {
+	if err != nil || uid == uuid.Nil() {
 		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", apperr.NewAppError(err, 4))
 	}
 	role, ok := claims["role"].(string)
