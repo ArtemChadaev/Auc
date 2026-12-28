@@ -59,7 +59,8 @@ func main() {
 	// http
 	mux := http.NewServeMux()
 	globalChain := alice.New(middleware.Logger, middleware.MaxBodySize(5<<20))
-	authChain := alice.New() // TODO:  пустой оставлю т.к. требуют, доделаю в ветке user
+	authChain := alice.New(middleware.Auth(cfg.User, tManager))
+	//adminChain := alice.New(middleware.Auth(cfg.Admin, tManager))
 
 	// user
 	userRepo := user.NewRepo(dbManager)

@@ -3,6 +3,8 @@ package user
 import (
 	"time"
 	"uuid"
+
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 )
 
 // User основной пользователь аукционна
@@ -15,5 +17,5 @@ type User struct {
 	Balance      int64      `db:"balance" json:"balance"`
 	Hold         int64      `db:"hold" json:"hold"`
 	CreatedAt    time.Time  `db:"created_at" json:"created_at"`
-	Role         string     `db:"role" json:"-"`
+	Role         cfg.Role   `db:"role" json:"-"`
 }

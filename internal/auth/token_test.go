@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -21,7 +22,7 @@ var tManager = NewTokenManager(JwtSecret, 14*24*time.Hour)
 type gen struct {
 	aTTL   time.Duration
 	uid    uuid.UUID
-	role   string
+	role   cfg.Role
 	jwt    string
 	method jwt.SigningMethod // если nil — HS256; без подписи — jwt.SigningMethodNone
 }
@@ -56,7 +57,7 @@ func genAccessToken(g gen) (string, error) {
 
 func TestGenerateAccessToken(t *testing.T) {
 	uID := uuid.NewV7()
-	role := "user"
+	role := cfg.User
 
 	aToken, err := tManager.generateAccessToken(uID, role)
 	if err != nil {

@@ -18,17 +18,17 @@ type ContextHandler struct {
 
 // Handle Добавление данных в логирование при их наличии
 func (h ContextHandler) Handle(ctx context.Context, r slog.Record) error {
-	if email, ok := ctx.Value(cfg.Email).(string); ok {
-		r.AddAttrs(slog.String(string(cfg.Email), email))
+	if email, ok := ctx.Value(cfg.CtxKeyEmail).(string); ok {
+		r.AddAttrs(slog.String(string(cfg.CtxKeyEmail), email))
 	}
-	if ip, ok := ctx.Value(cfg.IP).(string); ok {
-		r.AddAttrs(slog.String(string(cfg.IP), ip))
+	if ip, ok := ctx.Value(cfg.CtxKeyIP).(string); ok {
+		r.AddAttrs(slog.String(string(cfg.CtxKeyIP), ip))
 	}
-	if uid, ok := ctx.Value(cfg.UID).(string); ok {
-		r.AddAttrs(slog.String(string(cfg.UID), uid))
+	if uid, ok := ctx.Value(cfg.CtxKeyUID).(string); ok {
+		r.AddAttrs(slog.String(string(cfg.CtxKeyUID), uid))
 	}
-	if path, ok := ctx.Value(cfg.Path).(string); ok {
-		r.AddAttrs(slog.String(string(cfg.Path), path))
+	if path, ok := ctx.Value(cfg.CtxKeyPath).(string); ok {
+		r.AddAttrs(slog.String(string(cfg.CtxKeyPath), path))
 	}
 	return h.Handler.Handle(ctx, r)
 }
@@ -43,7 +43,7 @@ func Init(config cfg.Config) {
 		Level:     lvl,
 		AddSource: true,
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if a.Key == string(cfg.Email) {
+			if a.Key == string(cfg.CtxKeyEmail) {
 				parts := strings.Split(a.Value.String(), "@")
 				if len(parts) != 2 {
 					return slog.String(a.Key, "***")
@@ -51,7 +51,7 @@ func Init(config cfg.Config) {
 				runes := []rune(parts[0])
 				return slog.String(a.Key, fmt.Sprintf("%c***%c@%s", runes[0], runes[len(runes)-1], parts[1]))
 			}
-			if a.Key == string(cfg.IP) {
+			if a.Key == string(cfg.CtxKeyIP) {
 				if ip := net.ParseIP(a.Value.String()).To4(); ip != nil {
 					return slog.String(a.Key, ip.Mask(net.CIDRMask(24, 32)).String()+"/24")
 				}

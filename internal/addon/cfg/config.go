@@ -22,8 +22,8 @@ type Config struct {
 	//Photos BucketCfg `envPrefix:"PHOTOS_"`
 
 	//admin
-	AdminEmail    string `env:"ADMIN_EMAIL" envDefault:"1chadaevartem030806@gmail.com"`
-	AdminPassword string `env:"ADMIN_PASSWORD" envDefault:"admin"`
+	AdminEmail    string `env:"ADMIN_EMAIL"`
+	AdminPassword string `env:"ADMIN_PASSWORD"`
 }
 
 type DBCfg struct {
@@ -55,4 +55,20 @@ func Init() (Config, error) {
 		return Config{}, errors.New("JWT secret too short")
 	}
 	return cfg, nil
+}
+
+type Role string
+
+var (
+	Admin Role = "admin"
+	User  Role = "user"
+)
+
+func (r Role) IsValid() bool {
+	switch r {
+	case Admin, User:
+		return true
+	default:
+		return false
+	}
 }

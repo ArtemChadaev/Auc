@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/user"
 )
@@ -66,7 +67,7 @@ func (s *Service) register(ctx context.Context, name, email, password string) (t
 	}
 
 	// Создаём ему пару токенов
-	t, err = s.tManager.createTokens(uid, "user")
+	t, err = s.tManager.createTokens(uid, cfg.User)
 	if err != nil {
 		return t, fmt.Errorf("service.register: %w", err)
 	}

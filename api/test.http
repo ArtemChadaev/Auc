@@ -4,10 +4,8 @@ Content-Type: application/json
 
 {
   "name": "artem",
-  "email": "email",
+  "email": "email1",
   "password": "adminadmin"
 }
 
-> {%
- %}
 ###

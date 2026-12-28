@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
+	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -29,7 +30,7 @@ func NewTokenManager(jwtSecret string, accessTTL time.Duration) *TokenManager {
 	}
 }
 
-func (m *TokenManager) generateAccessToken(uid uuid.UUID, role string) (string, error) {
+func (m *TokenManager) generateAccessToken(uid uuid.UUID, role cfg.Role) (string, error) {
 	now := time.Now()
 	claims := jwt.MapClaims{
 		"exp":  now.Add(m.accessTTL).Unix(),
@@ -47,7 +48,7 @@ func (m *TokenManager) generateAccessToken(uid uuid.UUID, role string) (string, 
 	return accessToken, nil
 }
 
-func (m *TokenManager) createTokens(uid uuid.UUID, role string) (tokens, error) {
+func (m *TokenManager) createTokens(uid uuid.UUID, role cfg.Role) (tokens, error) {
 	var tokens tokens
 	var err error
 	tokens.accessToken, err = m.generateAccessToken(uid, role)
@@ -62,9 +63,13 @@ func (m *TokenManager) createTokens(uid uuid.UUID, role string) (tokens, error) 
 	return tokens, nil
 }
 
+// ErrToken ошибка в создании токена или он скромпоментирован
+var ErrToken = apperr.NewAppErrorString("token error", 4)
+
 // VerifyAccessToken проверяет на валидность и возвращает uid, роль пользователя и ошибку
-func (m *TokenManager) VerifyAccessToken(accessToken string) (uuid.UUID, string, error) {
+func (m *TokenManager) VerifyAccessToken(accessToken string) (uuid.UUID, cfg.Role, error) {
 	errInvalidToken := apperr.NewAppErrorString("invalid token", -4)
+
 	if strings.ContainsAny(accessToken, "\r\n") {
 		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", errInvalidToken)
 	}
@@ -84,19 +89,23 @@ func (m *TokenManager) VerifyAccessToken(accessToken string) (uuid.UUID, string,
 	}
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", errInvalidToken)
+		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", ErrToken)
 	}
 	uidStr, ok := claims["uuid"].(string)
 	if !ok {
-		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", errInvalidToken)
+		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", ErrToken)
 	}
 	uid, err := uuid.Parse(uidStr)
 	if err != nil || uid == uuid.Nil() {
-		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", apperr.NewAppError(err, 4))
+		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", ErrToken)
 	}
-	role, ok := claims["role"].(string)
+	rawRole, ok := claims["role"].(string)
 	if !ok {
-		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", errInvalidToken)
+		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", ErrToken)
+	}
+	role := cfg.Role(rawRole)
+	if !role.IsValid() {
+		return uuid.Nil(), "", fmt.Errorf("token.VerifyAccessToken: %w", ErrToken)
 	}
 	return uid, role, nil
 }
