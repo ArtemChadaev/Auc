@@ -3,16 +3,13 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: db
-      POSTGRES_USER: ${NAME_DB}
-      POSTGRES_PASSWORD: ${PASSWORD_DB}
-    ports:
-      - '5432:${PORT_DB}'
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./postgres_data:/var/lib/postgresql
-      - ./migrations:/migrations:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d db']
+      test: ['CMD-SHELL', 'pg_isready -U $POSTGRES_USER -d $POSTGRES_DB']
       interval: 5s
       timeout: 5s
       retries: 5
@@ -35,25 +32,25 @@ services:
     image: caddy:2-alpine
     container_name: auc-caddy
     restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
-    networks:
-      - caddy
-      - default
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - go
+
   go:
     build: .
-    ports:
-      - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
-      valkey:
-        condition: service_healthy
     env_file:
       - .env
-    networks:
-      - default
 
-networks:
-  caddy:
-    external: true
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,13 @@
+### GET request to example server
+POST http://localhost/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "artem",
+  "email": "email",
+  "password": "adminadmin"
+}
+
+> {%
+ %}
+###

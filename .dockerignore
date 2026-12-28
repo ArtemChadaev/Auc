@@ -1,7 +1,5 @@
-frontend
-migrations
-postgres_data
-.env
-.env.example
-.gitignore
-Caddyfile
+*
+!go.mod
+!go.sum
+!cmd
+!internal

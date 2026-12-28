@@ -15,7 +15,7 @@ import (
 
 // Init TODO: Запускает и при необходимости перезапускает БД
 func Init(ctx context.Context, config cfg.DBCfg) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, "postgresql://"+config.NameDB+":"+config.PasswordDB+"@"+config.HostDB+":"+config.PortDB+"/db")
+	pool, err := pgxpool.New(ctx, "postgresql://"+config.User+":"+config.Password+"@"+config.Host+":5432/"+config.DB)
 	if err != nil {
 		return nil, err
 	}

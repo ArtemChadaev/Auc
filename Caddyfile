@@ -1,8 +1,5 @@
-:80 {
-  handle /api/* {
-    reverse_proxy go:8080
-  }
+:80, :443 {
   handle {
-    reverse_proxy react:3000
+    reverse_proxy go:8080
   }
 }

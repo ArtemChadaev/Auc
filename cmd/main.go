@@ -44,7 +44,7 @@ func main() {
 	defer stop()
 
 	// db
-	pool, err := storage.Init(ctx, config.DB)
+	pool, err := storage.Init(ctx, config.PostgresDB)
 	if err != nil {
 		slog.Error("main.storage", "error", err)
 		os.Exit(1)
@@ -59,7 +59,7 @@ func main() {
 	// http
 	mux := http.NewServeMux()
 	globalChain := alice.New(middleware.Logger, middleware.MaxBodySize(5<<20))
-	authChain := alice.New() // TODO: пустой оставлю т.к. требуют, доделаю в ветке user
+	authChain := alice.New() // TODO:  пустой оставлю т.к. требуют, доделаю в ветке user
 
 	// user
 	userRepo := user.NewRepo(dbManager)

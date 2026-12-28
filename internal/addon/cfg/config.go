@@ -13,7 +13,7 @@ type Config struct {
 
 	Auth AuthCfg
 
-	DB DBCfg
+	PostgresDB DBCfg `envPrefix:"POSTGRES_"`
 
 	//Endpoint string `env:"ENDPOINT,required,notEmpty"`
 	//Region   string `env:"REGION,required,notEmpty"`
@@ -27,10 +27,10 @@ type Config struct {
 }
 
 type DBCfg struct {
-	HostDB     string `env:"HOST_DB" envDefault:"localhost"`
-	NameDB     string `env:"NAME_DB"`
-	PasswordDB string `env:"PASSWORD_DB"`
-	PortDB     string `env:"PORT_DB" envDefault:"5432"`
+	Host     string `env:"HOST"`
+	User     string `env:"USER"`
+	Password string `env:"PASSWORD"`
+	DB       string `env:"DB"`
 }
 
 type AuthCfg struct {

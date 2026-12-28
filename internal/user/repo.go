@@ -24,7 +24,7 @@ func NewRepo(db DBProvider) *Repo {
 // Get получение Любого пользователя по id
 func (r *Repo) Get(ctx context.Context, uid uuid.UUID) (User, error) {
 	var u User
-	row, err := r.db.Executor(ctx).Query(ctx, "SELECT id, password_hash, name, avatar_id, email, deleted_at, balance, hold, created_at, role FROM users WHERE id = $1", uid)
+	row, err := r.db.Executor(ctx).Query(ctx, "SELECT id, password_hash, name, email, deleted_at, balance, hold, created_at, role FROM users WHERE id = $1", uid)
 	if err != nil {
 		return u, fmt.Errorf("repo: %w", storage.ErrRepo(err))
 	}
@@ -37,7 +37,7 @@ func (r *Repo) Get(ctx context.Context, uid uuid.UUID) (User, error) {
 
 func (r *Repo) getForUpdate(ctx context.Context, uid uuid.UUID) (User, error) {
 	var u User
-	row, err := r.db.Executor(ctx).Query(ctx, "SELECT id, password_hash, name, avatar_id, email, deleted_at, balance, hold, created_at, role FROM users WHERE id = $1  FOR UPDATE", uid)
+	row, err := r.db.Executor(ctx).Query(ctx, "SELECT id, password_hash, name, email, deleted_at, balance, hold, created_at, role FROM users WHERE id = $1  FOR UPDATE", uid)
 	if err != nil {
 		return u, fmt.Errorf("repo: %w", storage.ErrRepo(err))
 	}
@@ -52,7 +52,7 @@ func (r *Repo) getForUpdate(ctx context.Context, uid uuid.UUID) (User, error) {
 func (r *Repo) GetByEmail(ctx context.Context, email string) (User, error) {
 	var u User
 	row, err := r.db.Executor(ctx).Query(ctx, `
-		SELECT id, password_hash, name, avatar_id, email, deleted_at, balance, hold, created_at, role FROM users 
+		SELECT id, password_hash, name, email, deleted_at, balance, hold, created_at, role FROM users 
 		WHERE email = lower($1) 
 		AND deleted_at IS NULL`, email)
 	if err != nil {
