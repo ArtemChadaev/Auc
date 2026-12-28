@@ -10,7 +10,6 @@ import (
 	"uuid"
 
 	"github.com/ArtemChadaev/Auction/internal/addon/apperr"
-	"github.com/ArtemChadaev/Auction/internal/addon/cfg"
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/user"
 )
@@ -31,16 +30,20 @@ type UserRepo interface {
 }
 
 type Service struct {
-	txManager TxManager
-	repo      *Repo
-	userRepo  UserRepo
+	txManager  TxManager
+	repo       *Repo
+	userRepo   UserRepo
+	tManager   *TokenManager
+	refreshTTL time.Duration
 }
 
-func NewService(txManager TxManager, repo *Repo, userRepo UserRepo) *Service {
+func NewService(txManager TxManager, repo *Repo, userRepo UserRepo, tManager *TokenManager, refreshTTL time.Duration) *Service {
 	return &Service{
-		txManager: txManager,
-		repo:      repo,
-		userRepo:  userRepo,
+		txManager:  txManager,
+		repo:       repo,
+		userRepo:   userRepo,
+		tManager:   tManager,
+		refreshTTL: refreshTTL,
 	}
 }
 
@@ -48,7 +51,7 @@ func (s *Service) register(ctx context.Context, name, email, password string) (t
 	var t tokens
 
 	// создаём пароль
-	pass, err := createPassword(password)
+	pass, err := createPassword(ctx, password)
 	if err != nil {
 		return t, fmt.Errorf(`service.register: %w`, err)
 	}
@@ -63,14 +66,14 @@ func (s *Service) register(ctx context.Context, name, email, password string) (t
 	}
 
 	// Создаём ему пару токенов
-	t, err = createTokens(email, uid, "user")
+	t, err = s.tManager.createTokens(uid, "user")
 	if err != nil {
 		return t, fmt.Errorf("service.register: %w", err)
 	}
 
 	// Шифруем и заносим долгоживущий токен в бд
 	sha := sha256.Sum256([]byte(t.refreshToken))
-	if err = s.repo.createToken(ctx, uid, sha[:]); err != nil {
+	if err = s.repo.createToken(ctx, uid, sha[:], s.refreshTTL); err != nil {
 		return t, fmt.Errorf("service.register: %w", err)
 	}
 
@@ -87,19 +90,23 @@ func (s *Service) login(ctx context.Context, email string, password string) (tok
 	}
 
 	// Проверяем пароль
-	if err = checkPassword(u.PasswordHash, password); err != nil {
+	ok, err := verifyPassword(ctx, u.PasswordHash, password)
+	if err != nil {
 		return t, fmt.Errorf("service.login: %w", err)
+	}
+	if !ok {
+		return t, fmt.Errorf("service.login: %w", errLogin)
 	}
 
 	// Создаём токены
-	t, err = createTokens(email, u.ID, u.Role)
+	t, err = s.tManager.createTokens(u.ID, u.Role)
 	if err != nil {
 		return t, fmt.Errorf("service.login: %w", err)
 	}
 
 	// Скрываем refresh
 	sha := sha256.Sum256([]byte(t.refreshToken))
-	if err = s.repo.createToken(ctx, u.ID, sha[:]); err != nil {
+	if err = s.repo.createToken(ctx, u.ID, sha[:], s.refreshTTL); err != nil {
 		return t, fmt.Errorf("service.login: %w", err)
 	}
 
@@ -125,21 +132,22 @@ func (s *Service) loginRefresh(ctx context.Context, refresh string) (tokens, err
 		return tokens{}, fmt.Errorf("service.loginRefresh: %w", err)
 	}
 	if u.DeletedAt != nil {
-		// TODO: panic
-		_ = s.repo.deleteAllSessions(ctx, userSession.UserID)
+		if err = s.repo.deleteAllSessions(ctx, userSession.UserID); err != nil {
+			apperr.Log(ctx, "auth", err)
+		}
 		return tokens{}, fmt.Errorf("service.loginRefresh: %w", errUserDeleted)
 	}
 
 	// Если refreshToken закончится раньше чем через 7 дней
 	if userSession.ExpiresAt.Before(time.Now().UTC().Add(7 * 24 * time.Hour)) {
 		// То обноляем его на ExpiredRefreshToken дней
-		if userSession, err = s.repo.updateToken(ctx, sha[:]); err != nil {
+		if userSession, err = s.repo.updateToken(ctx, sha[:], s.refreshTTL); err != nil {
 			return tokens{}, fmt.Errorf("service.loginRefresh: %w", err)
 		}
 	}
 
 	// Создаём новый accessToken
-	accessToken, err := generateAccessToken(u.Email, userSession.UserID, u.Role)
+	accessToken, err := s.tManager.generateAccessToken(userSession.UserID, u.Role)
 	if err != nil {
 		return tokens{}, fmt.Errorf("service.loginRefresh: %w", err)
 	}
@@ -215,7 +223,7 @@ func (s *Service) CreateAdmin(name, email, password string) error {
 	defer cancel()
 
 	// Проверка есть ли пользователь
-	check, err := s.existsByEmail(ctx, cfg.Cfg.AdminEmail)
+	check, err := s.existsByEmail(ctx, email)
 	if check && err == nil {
 		return nil
 	}

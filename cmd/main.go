@@ -15,7 +15,6 @@ import (
 	"github.com/ArtemChadaev/Auction/internal/addon/storage"
 	"github.com/ArtemChadaev/Auction/internal/auth"
 	"github.com/ArtemChadaev/Auction/internal/user"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/justinas/alice"
 )
 
@@ -29,35 +28,33 @@ import (
 // @name Authorization
 // @description Введите токен авторизации в формате: Bearer {token}
 func main() {
-	// logger
-	logger.Init()
-	if err := cfg.Init(); err != nil {
+	// config
+	config, err := cfg.Init()
+	if err != nil {
 		slog.Error("main.config", "error", err)
 		os.Exit(1)
 		return
 	}
+
+	// logger
+	logger.Init(config)
 
 	// ctx
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	// db
-	pool, err := pgxpool.New(ctx, "postgresql://"+cfg.Cfg.NameDB+":"+cfg.Cfg.PasswordDB+"@"+cfg.Cfg.HostDB+":"+cfg.Cfg.PortDB+"/db")
+	pool, err := storage.Init(ctx, config.DB)
 	if err != nil {
-		slog.Error("main.db", "error", err)
+		slog.Error("main.storage", "error", err)
 		os.Exit(1)
 		return
 	}
-	if err = pool.Ping(ctx); err != nil {
-		slog.Error("main.db", "error", err)
-		os.Exit(1)
-		return
-	}
-	//TODO: норм ошибка
 	defer pool.Close()
 
 	// manager
-	manager := storage.NewManager(pool)
+	dbManager := storage.NewManager(pool)
+	tManager := auth.NewTokenManager(config.Auth.JwtSecret, config.Auth.ExpiredAccessToken)
 
 	// http
 	mux := http.NewServeMux()
@@ -65,15 +62,15 @@ func main() {
 	authChain := alice.New() // TODO: пустой оставлю т.к. требуют, доделаю в ветке user
 
 	// user
-	userRepo := user.NewRepo(manager)
+	userRepo := user.NewRepo(dbManager)
 	userService := user.NewService(userRepo)
 	userHandler := user.NewHandler(userService)
 	mux.Handle("/api/user/", http.StripPrefix("/api/user", userHandler.Router(authChain)))
 
 	//auth
-	authRepo := auth.NewRepo(manager)
-	authService := auth.NewService(manager, authRepo, userRepo)
-	if err = authService.CreateAdmin("Admin", cfg.Cfg.AdminEmail, cfg.Cfg.AdminPassword); err != nil {
+	authRepo := auth.NewRepo(dbManager)
+	authService := auth.NewService(dbManager, authRepo, userRepo, tManager, config.Auth.ExpiredRefreshToken)
+	if err = authService.CreateAdmin("Admin", config.AdminEmail, config.AdminPassword); err != nil {
 		slog.Error("main.user", "error", err)
 		os.Exit(1)
 		return
@@ -92,11 +89,13 @@ func main() {
 	go func() {
 		//TODO: Не уверен
 		if err = srv.ListenAndServe(); err != nil {
+			slog.Error("main.server", "error", err)
 			os.Exit(1)
 			return
 		}
 	}()
 
+	slog.Info("main start")
 	<-ctx.Done()
 	//TODO: плавное завершение работы
 }
