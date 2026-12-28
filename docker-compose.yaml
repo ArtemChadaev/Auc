@@ -13,21 +13,19 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-    networks:
-      - default
-  valkey:
-    image: valkey/valkey:8-alpine
-    restart: unless-stopped
-    command: valkey-server --requirepass ${PASSWORD_VALKEY}
-    ports:
-      - '6379:${PORT_VALKEY}'
-    healthcheck:
-      test: ['CMD', 'valkey-cli', 'ping']
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    networks:
-      - default
+
+  migrate:
+    image: migrate/migrate:v4.20.1
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - "-path=/migrations"
+      - "-database=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+      - "up"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   caddy:
     image: caddy:2-alpine
     container_name: auc-caddy
@@ -48,6 +46,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     env_file:
       - .env
 
