@@ -12,7 +12,7 @@ type contextKey string
 
 var (
 	// CtxKeyUID уникальный идентификатор uuid пользователя в контексте
-	CtxKeyUID contextKey = "id"
+	CtxKeyUID contextKey = "uid"
 	// CtxKeyEmail пользователя в контексте
 	CtxKeyEmail contextKey = "email"
 	// CtxKeyIP пользователя в контексте

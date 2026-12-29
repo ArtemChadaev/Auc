@@ -58,14 +58,14 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		apperr.Log(r.Context(), "auth", fmt.Errorf("auth: handler.login: %w", err))
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		return
 	}
 
 	session, err := h.service.tokenResponds(r.Context(), tokens.refreshToken)
 	if err != nil {
 		apperr.Log(r.Context(), "auth", fmt.Errorf("auth: handler.login: %w", err))
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		return
 	}
 	response := tokenResponds{
@@ -120,14 +120,14 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteResponse(w, httpx.Response{Code: http.StatusConflict, Error: "email"})
 		} else {
 			apperr.Log(r.Context(), "register.serviceRegister", err)
-			httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+			httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		}
 		return
 	}
 	session, err := h.service.tokenResponds(r.Context(), tokens.refreshToken)
 	if err != nil {
 		apperr.Log(r.Context(), "register.tokenResponds", err)
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		return
 	}
 	response := tokenResponds{
@@ -164,7 +164,7 @@ func (h *Handler) loginToken(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie("refresh_token")
 	if err != nil {
 		slog.DebugContext(r.Context(), "loginToken: missing cookie", slog.String("error", err.Error()))
-		httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInvalidAuth)
 		return
 	}
 
@@ -177,7 +177,7 @@ func (h *Handler) loginToken(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		} else {
 			apperr.Log(r.Context(), "loginToken.authRefresh", err)
-			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
+			httpx.WriteErrResponse(w, err, httpx.ErrRespInvalidAuth)
 		}
 		return
 	}
@@ -185,7 +185,7 @@ func (h *Handler) loginToken(w http.ResponseWriter, r *http.Request) {
 	session, err := h.service.tokenResponds(r.Context(), tokens.refreshToken)
 	if err != nil {
 		apperr.Log(r.Context(), "loginToken.tokenResponds", err)
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		return
 	}
 
@@ -227,12 +227,12 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	uid, err := cfg.GetUID(r.Context())
 	if err != nil {
 		apperr.Log(r.Context(), "logout.GetUID", err)
-		httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInvalidAuth)
 		return
 	}
 	if err = h.service.logout(r.Context(), uid); err != nil {
 		apperr.Log(r.Context(), "logout.serviceLogout", err)
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		return
 	}
 	httpx.WriteResponse(w, httpx.Response{
@@ -255,7 +255,7 @@ func (h *Handler) findRefresh(w http.ResponseWriter, r *http.Request) {
 	uid, err := cfg.GetUID(r.Context())
 	if err != nil {
 		apperr.Log(r.Context(), "findRefresh.GetUID", err)
-		httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInvalidAuth)
 		return
 	}
 
@@ -265,7 +265,7 @@ func (h *Handler) findRefresh(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		} else {
 			apperr.Log(r.Context(), "findRefresh.findTokens", err)
-			httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+			httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		}
 		return
 	}
@@ -295,7 +295,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	err = h.service.delete(r.Context(), uid)
 	if err != nil {
 		apperr.Log(r.Context(), "deleteUser.serviceDelete", err)
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		return
 	}
 	httpx.WriteResponse(w, httpx.Response{Code: http.StatusOK})

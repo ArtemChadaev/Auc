@@ -30,6 +30,7 @@ const (
 var (
 	errCorruptedHash = apperr.NewAppErrorString("Corrupted password hash", 8)
 
+	//TODO: Можно сделать структурой и передавать
 	argonSum        = make(chan struct{}, maxConcurrentHashes) // размер одновременных задач
 	argonWaiting    atomic.Int64                               // Количество ждущих проверку пароля
 	maxArgonWaiting atomic.Int64                               // Максимальное количество ждущих

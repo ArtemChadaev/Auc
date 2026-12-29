@@ -33,13 +33,13 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	uid, err := cfg.GetUID(r.Context())
 	if err != nil {
 		apperr.Log(r.Context(), "getUser.GetUID", err)
-		httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInvalidAuth)
 		return
 	}
 	user, err := h.service.get(r.Context(), uid)
 	if err != nil {
 		apperr.Log(r.Context(), "getUser.serviceGetUser", err)
-		httpx.WriteResponse(w, httpx.ErrRespInternalServer)
+		httpx.WriteErrResponse(w, err, httpx.ErrRespInternalServer)
 		return
 	}
 	httpx.WriteResponse(w, httpx.Response{Code: http.StatusOK, Data: user})

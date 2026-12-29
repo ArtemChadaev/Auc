@@ -20,6 +20,7 @@ func Init(ctx context.Context, config cfg.DBCfg) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	if err = pool.Ping(ctx); err != nil {
+		pool.Close()
 		return nil, err
 	}
 	return pool, nil
@@ -101,7 +102,6 @@ var (
 	ErrNotFound = apperr.NewAppErrorString("record not found", -4)
 
 	ErrUniqueViolation = apperr.NewAppErrorString("unique violation", 0)
-	ErrForbidden       = apperr.NewAppErrorString("forbidden", 0)
 
 	ErrForeignKeyViolation  = apperr.NewAppErrorString("foreign key violation", 4)
 	ErrCheckViolation       = apperr.NewAppErrorString("check violation", 4)
@@ -120,7 +120,7 @@ func ErrRepo(err error) error {
 		return nil
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("storage.ErrRepo: %w", err)
+		return fmt.Errorf("storage.ErrRepo: %w", apperr.NewAppError(err, -4))
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("storage.ErrRepo: %w: %w", ErrNotFound, err)
@@ -146,5 +146,5 @@ func ErrRepo(err error) error {
 			return fmt.Errorf("storage.ErrRepo: %w: %v", ErrQueryCanceled, err)
 		}
 	}
-	return fmt.Errorf("storage.ErrRepo: %w: %v", ErrDB, err)
+	return fmt.Errorf("storage.ErrRepo: %w: %w", ErrDB, err)
 }

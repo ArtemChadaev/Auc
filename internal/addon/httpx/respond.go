@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,4 +89,23 @@ func WriteResponse(w http.ResponseWriter, resp Response) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.Code)
 	_, _ = w.Write(js)
+}
+
+// WriteErrResponse вызывает WriteResponse, но смотрит на ошибку,
+// если закрыта по контексту, то так и выводит, заменяя resp
+func WriteErrResponse(w http.ResponseWriter, err error, resp Response) {
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			WriteResponse(w, Response{Code: http.StatusServiceUnavailable, Error: "request timeout"})
+			return
+		}
+		if errors.Is(err, context.Canceled) {
+			WriteResponse(w, Response{Code: 499, Error: "request timeout"})
+			return
+		}
+	}
+	//TODO: Подумать и решить добавлять ли проверки на другие ошибки
+
+	WriteResponse(w, resp)
+	return
 }

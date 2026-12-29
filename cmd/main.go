@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -52,13 +53,24 @@ func main() {
 	}
 	defer pool.Close()
 
+	//stats счётчик и вывод количества запросов и их результат
+	stats := middleware.Stats{
+		Total:   atomic.Int64{},
+		Code1xx: atomic.Int64{},
+		Code2xx: atomic.Int64{},
+		Code3xx: atomic.Int64{},
+		Code4xx: atomic.Int64{},
+		Code5xx: atomic.Int64{},
+	}
+	go middleware.ReportResetStats(ctx, &stats, 5*time.Minute)
+
 	// manager
 	dbManager := storage.NewManager(pool)
 	tManager := auth.NewTokenManager(config.Auth.JwtSecret, config.Auth.ExpiredAccessToken)
 
 	// http
 	mux := http.NewServeMux()
-	globalChain := alice.New(middleware.Logger, middleware.MaxBodySize(5<<20))
+	globalChain := alice.New(middleware.WithContext, middleware.MaxBodySize(5<<20), middleware.Timeout(10*time.Second), middleware.Logger(&stats))
 	authChain := alice.New(middleware.Auth(cfg.User, tManager))
 	//adminChain := alice.New(middleware.Auth(cfg.Admin, tManager))
 
@@ -71,6 +83,7 @@ func main() {
 	//auth
 	authRepo := auth.NewRepo(dbManager)
 	authService := auth.NewService(dbManager, authRepo, userRepo, tManager, config.Auth.ExpiredRefreshToken)
+	go auth.ReportResetArgonDone(ctx, 24*time.Hour)
 	if err = authService.CreateAdmin("Admin", config.AdminEmail, config.AdminPassword); err != nil {
 		slog.Error("main.user", "error", err)
 		os.Exit(1)
@@ -82,14 +95,16 @@ func main() {
 	srv := &http.Server{
 		Addr:              ":8080",
 		Handler:           globalChain.Then(mux),
-		ReadHeaderTimeout: 10 * time.Second,
+		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second, // TODO: При держании SSE для лота надо убрать или переделать
+		IdleTimeout:       60 * time.Second,
+		WriteTimeout:      15 * time.Second,
 	}
 
 	go func() {
 		//TODO: Не уверен
 		if err = srv.ListenAndServe(); err != nil {
+			// if !errors.Is(err, http.ErrServerClosed)
 			slog.Error("main.server", "error", err)
 			os.Exit(1)
 			return

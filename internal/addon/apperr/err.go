@@ -33,6 +33,7 @@ func NewAppErrorString(err string, level slog.Level) *AppError {
 }
 
 // Log Выводит в логи ошибку приложения смотря на её уровень, msg -> или описание ошибки (при main/other) или название пакета
+// Проверяет ошибку если изза контекста, добавляет в аттрибуты
 func Log(ctx context.Context, msg string, err error, args ...any) {
 	logger := slog.Default()
 
@@ -46,6 +47,10 @@ func Log(ctx context.Context, msg string, err error, args ...any) {
 
 	if appErr, ok := errors.AsType[*AppError](err); ok {
 		level = appErr.Level
+	}
+
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		args = append(args, slog.Bool("ctx cancel", true))
 	}
 
 	if !logger.Enabled(ctx, level) {

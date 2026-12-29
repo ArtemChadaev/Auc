@@ -30,6 +30,9 @@ func (h ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 	if path, ok := ctx.Value(cfg.CtxKeyPath).(string); ok {
 		r.AddAttrs(slog.String(string(cfg.CtxKeyPath), path))
 	}
+	if path, ok := ctx.Value(cfg.CtxKeyRole).(string); ok {
+		r.AddAttrs(slog.String(string(cfg.CtxKeyRole), path))
+	}
 	return h.Handler.Handle(ctx, r)
 }
 
