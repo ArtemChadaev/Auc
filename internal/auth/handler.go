@@ -117,7 +117,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, storage.ErrUniqueViolation) {
 			slog.DebugContext(r.Context(), "register: unique violation", slog.String("error", err.Error()))
-			httpx.WriteResponse(w, httpx.ErrRespFieldIsTaken)
+			httpx.WriteResponse(w, httpx.Response{Code: http.StatusConflict, Error: "email"})
 		} else {
 			apperr.Log(r.Context(), "register.serviceRegister", err)
 			httpx.WriteResponse(w, httpx.ErrRespInternalServer)
@@ -157,8 +157,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 // @Tags auth
 // @Produce json
 // @Success 200 {object} httpx.Response{data=tokenResponds}
-// @Failure 401 {object} httpx.Response "Отсутствует или невалидный cookie / пользователь удален"
-// @Failure 404 {object} httpx.Response "Сессия не найдена"
+// @Failure 401 {object} httpx.Response "Отсутствует или невалидный cookie / пользователь удален / Сессия не найдена"
 // @Failure 500 {object} httpx.Response "Внутренняя ошибка сервера"
 // @Router /api/auth/refresh [post]
 func (h *Handler) loginToken(w http.ResponseWriter, r *http.Request) {
@@ -175,10 +174,10 @@ func (h *Handler) loginToken(w http.ResponseWriter, r *http.Request) {
 			slog.DebugContext(r.Context(), "loginToken: user is deleted or session revoked", slog.String("error", err.Error()))
 			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		} else if errors.Is(err, storage.ErrNotFound) {
-			httpx.WriteResponse(w, httpx.ErrRespNotFound)
+			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		} else {
 			apperr.Log(r.Context(), "loginToken.authRefresh", err)
-			httpx.WriteResponse(w, httpx.ErrRespNotFound)
+			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		}
 		return
 	}
@@ -249,8 +248,7 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 // @Accept json
 // @Produce json
 // @Success 200 {object} httpx.Response{data=[]Session}
-// @Failure 401 {object} httpx.Response "Не авторизован"
-// @Failure 404 {object} httpx.Response "Сессии не найдены"
+// @Failure 401 {object} httpx.Response "Не авторизован / Сессия не найдена"
 // @Failure 500 {object} httpx.Response "Внутренняя ошибка сервера"
 // @Router /api/auth/session [post]
 func (h *Handler) findRefresh(w http.ResponseWriter, r *http.Request) {
@@ -264,7 +262,7 @@ func (h *Handler) findRefresh(w http.ResponseWriter, r *http.Request) {
 	sessions, err := h.service.findTokens(r.Context(), uid)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
-			httpx.WriteResponse(w, httpx.ErrRespNotFound)
+			httpx.WriteResponse(w, httpx.ErrRespInvalidAuth)
 		} else {
 			apperr.Log(r.Context(), "findRefresh.findTokens", err)
 			httpx.WriteResponse(w, httpx.ErrRespInternalServer)

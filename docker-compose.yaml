@@ -2,6 +2,11 @@ services:
   postgres:
     image: postgres:18-alpine
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "16m"
+        max-file: "4"
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -28,8 +33,12 @@ services:
 
   caddy:
     image: caddy:2-alpine
-    container_name: auc-caddy
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "16m"
+        max-file: "4"
     ports:
       - "80:80"
       - "443:443"
@@ -43,6 +52,12 @@ services:
 
   go:
     build: .
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "16m"
+        max-file: "4"
     depends_on:
       postgres:
         condition: service_healthy
